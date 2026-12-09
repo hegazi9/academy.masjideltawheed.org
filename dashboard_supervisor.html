@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#0f2318">
+<link rel="icon" type="image/png" href="logo.png">
+<title>لوحة المشرف — أكاديمية التوحيد العلمية</title>
+<link href="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=Tajawal:wght@300;400;500;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div class="loading" style="margin-top:30vh"><div class="spin"></div>جاري التحميل…</div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.3/dist/umd/supabase.js"></script>
+<script src="config.js"></script>
+<script src="core.js"></script>
+<script src="modules.js"></script>
+<script>
+'use strict';
+/* ═══════════ لوحة المشرف (نسخة أولى: متابعة حلقات النطاق) ═══════════ */
+const svCircles = () => viewYear() ? q(db.from('circles').select('*').eq('year_id', viewYear()).order('name')) : Promise.resolve([]);
+function noYear(el) { if (!yearObj()) { el.innerHTML = '<div class="card">' + emptyHtml('مفيش عام دراسي متسجّل لسه', '📅') + '</div>'; return true; } return false; }
+async function pgHome(el) {
+  const ov = await rpc('admin_overview');
+  const att = ov.last_att || {}; const tot = (att.present || 0) + (att.late || 0) + (att.absent || 0);
+  const ap = pct((att.present || 0) + (att.late || 0), tot);
+  const by = ov.by_level || [];
+  el.innerHTML = '<div class="card"><div class="card-body"><b>نطاقك:</b> ' + (ME.scope_sections || []).map(secBadge).join(' ') + ((ME.scope_levels || []).length ? ' — ' + ME.scope_levels.map(levelName).map(esc).join('، ') : ' — كل المستويات') + '</div></div>' +
+    '<div class="stats-row"><div class="stat-card"><div class="l">الطلاب</div><div class="v">' + ar(by.reduce((s, r) => s + r.n, 0)) + '</div></div>' +
+    '<div class="stat-card gold"><div class="l">المعلمين</div><div class="v">' + ar(ov.teachers || 0) + '</div><div class="s">الحلقات: ' + ar(ov.circles || 0) + '</div></div>' +
+    '<div class="stat-card purple"><div class="l">حضور آخر جمعة</div><div class="v">' + (ap == null ? '—' : fmtNum(ap) + '٪') + '</div><div class="s">' + (att.date ? esc(fmtDate(att.date)) : '') + '</div></div>' +
+    '<div class="stat-card blue"><div class="l">الاختبار الجاي</div><div class="v" style="font-size:1.05rem">' + (ov.next_exam ? esc(ov.next_exam.name) : '—') + '</div><div class="s">' + (ov.next_exam ? esc(fmtDate(ov.next_exam.date)) : '') + '</div></div></div>' +
+    '<div class="card"><div class="card-head"><h3>' + ic('layers') + ' الطلاب حسب المستوى</h3></div><div class="card-body p0">' +
+    tableHtml([{ h: 'المستوى', f: r => esc(r.level) }, { h: 'القسم', f: r => esc(r.section) }, { h: 'الطلاب', cls: 'num', f: r => ar(r.n) }, { h: 'من غير حلقة', cls: 'num', f: r => r.no_circle ? badge(ar(r.no_circle), 'bg-gold') : '—' }], by, { empty: 'مفيش طلاب' }) + '</div></div>';
+}
+async function pgStudents(el) {
+  if (noYear(el)) return;
+  const circles = await svCircles();
+  const st = pickState('svs', { circle: circles[0] ? circles[0].id : '' });
+  if (!circles.length) { el.innerHTML = '<div class="card">' + emptyHtml('مفيش حلقات في نطاقك', '🕌') + '</div>'; return; }
+  if (!circles.some(c => c.id === st.circle)) st.circle = circles[0].id;
+  const studs = await circleStudents(st.circle);
+  el.innerHTML = '<div class="card"><div class="card-head"><select id="sv-c" class="inp" style="width:auto">' + optHtml(circleOpts(circles), st.circle) + '</select><span class="muted">' + ar(studs.length) + ' طالب</span></div><div class="card-body p0">' +
+    tableHtml([{ h: 'الطالب', f: s => '<a href="#" data-card="' + s.id + '">' + esc(s.full_name) + '</a>' }, { h: 'الكود', f: s => esc(s.code || '') }, { h: '', cls: 'acts', f: s => '<button class="icon-btn" data-card="' + s.id + '">' + ic('eye') + '</button>' }], studs, { empty: 'مفيش طلاب' }) + '</div></div>';
+  el.querySelector('#sv-c').onchange = e => { st.circle = e.target.value; App.refresh(); };
+  el.onclick = e => { const b = e.target.closest('[data-card]'); if (b) { e.preventDefault(); Mod.studentCard(b.dataset.card); } };
+}
+const withC = fn => async el => { if (noYear(el)) return; const c = await svCircles(); if (!c.length) { el.innerHTML = '<div class="card">' + emptyHtml('مفيش حلقات في نطاقك', '🕌') + '</div>'; return; } await fn(el, c); };
+boot(['supervisor'], () => {
+  App.init({
+    subtitle: 'لوحة المشرف', home: 'home', yearSelect: true,
+    linkMap: { messages: 'messages', announcements: 'announcements', assignments: 'assignments', attendance: 'attendance', exams: 'grades' },
+    onUnread: async () => App.badge('messages', await unreadMessages()),
+    nav: [
+      { id: 'home', icon: 'home', label: 'الرئيسية' },
+      { group: 'المتابعة' },
+      { id: 'students', icon: 'users', label: 'الطلاب' },
+      { id: 'attendance', icon: 'checksq', label: 'الحضور' },
+      { id: 'lessons', icon: 'clipboard', label: 'سجل الدروس' },
+      { id: 'grades', icon: 'edit', label: 'الدرجات' },
+      { id: 'assignments', icon: 'quiz', label: 'الواجبات والاختبارات الإلكترونية' },
+      { id: 'books', icon: 'book', label: 'الكتب' },
+      { group: 'التواصل' },
+      { id: 'announcements', icon: 'megaphone', label: 'الإعلانات' },
+      { id: 'messages', icon: 'mail', label: 'الرسائل' },
+      { id: 'notifications', icon: 'bell', label: 'الإشعارات' },
+      { id: 'settings', icon: 'settings', label: 'الإعدادات' }
+    ],
+    pages: {
+      home: { title: 'الرئيسية', render: pgHome },
+      students: { title: 'الطلاب', render: pgStudents },
+      attendance: { title: 'الحضور', render: withC(Mod.attendance) },
+      lessons: { title: 'سجل الدروس', render: withC(Mod.lessons) },
+      grades: { title: 'الدرجات', render: withC(Mod.grades) },
+      assignments: { title: 'الواجبات والاختبارات الإلكترونية', render: withC(Mod.assignments) },
+      books: { title: 'الكتب', render: el => Mod.books(el, true) },
+      announcements: { title: 'الإعلانات', render: async el => { await Mod.announcements(el, { canPost: true, circles: await svCircles() }); } },
+      messages: { title: 'الرسائل', render: Mod.messages },
+      notifications: { title: 'الإشعارات', render: Mod.notifications },
+      settings: { title: 'الإعدادات', render: el => Mod.settings(el) }
+    }
+  });
+});
+</script>
+</body>
+</html>

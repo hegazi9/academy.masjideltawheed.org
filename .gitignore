@@ -1,0 +1,10 @@
+*.sql
+*.md
+*.txt
+*.xlsx
+*.csv
+*.pdf
+*.py
+*.zip
+*.ts
+.DS_Store

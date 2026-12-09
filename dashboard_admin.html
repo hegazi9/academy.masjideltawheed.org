@@ -1,0 +1,792 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#0f2318">
+<link rel="icon" type="image/png" href="logo.png">
+<title>لوحة المدير — أكاديمية التوحيد العلمية</title>
+<link href="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=Tajawal:wght@300;400;500;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div class="loading" style="margin-top:30vh"><div class="spin"></div>جاري التحميل…</div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.3/dist/umd/supabase.js"></script>
+<script src="config.js"></script>
+<script src="core.js"></script>
+<script src="modules.js"></script>
+<script>
+'use strict';
+/* ═══════════ لوحة المدير ═══════════ */
+const Adm = {
+  circles: y => y ? q(db.from('circles').select('*').eq('year_id', y).order('name')) : Promise.resolve([]),
+  staff: () => selectAll(() => db.from('users').select('*').in('role', ['admin', 'supervisor', 'teacher', 'employee']).order('full_name').order('id')),
+  students: () => selectAll(() => db.from('students').select('*,users(full_name,phone,is_active,username)').order('code').order('id')),
+  enroll: y => y ? selectAll(() => db.from('enrollments').select('*').eq('year_id', y).order('id')) : Promise.resolve([]),
+  links: () => selectAll(() => db.from('parent_students').select('*').order('student_id')),
+  parents: () => selectAll(() => db.from('users').select('id,full_name,phone,username,is_active,created_at').eq('role', 'parent').order('full_name').order('id'))
+};
+function needYear(el) { if (!yearObj()) { el.innerHTML = '<div class="card">' + emptyHtml('أضف العام الدراسي الأول من «الأعوام الدراسية»', '📅') + '<div style="text-align:center;padding-bottom:20px"><a class="btn btn-primary" href="#years">الأعوام الدراسية</a></div></div>'; return true; } return false; }
+function teacherOpts(staff, sectionId, first) { return [{ v: '', t: first || '— من غير معلم —' }].concat(staff.filter(u => u.role === 'teacher' && u.is_active && (!sectionId || u.section_id === sectionId)).map(u => ({ v: u.id, t: u.full_name }))); }
+function stuRows(students, enr, links, parents) {
+  const em = {}; enr.forEach(e => em[e.student_id] = e);
+  const lm = {}; links.forEach(l => lm[l.student_id] = l.parent_id);
+  const pm = {}; (parents || []).forEach(p => pm[p.id] = p);
+  return students.map(s => {
+    const e = em[s.id] || null;
+    return Object.assign({}, s, { full_name: s.users ? s.users.full_name : '—', phone: s.users && s.users.phone, is_active: s.users && s.users.is_active, enr: e, circle_id: e && e.circle_id, parent_id: lm[s.id] || null, parent: pm[lm[s.id]] || null });
+  }).sort(byName);
+}
+
+/* ─────────── الرئيسية ─────────── */
+async function pgHome(el) {
+  const ov = await rpc('admin_overview');
+  const att = ov.last_att || {}; const tot = (att.present || 0) + (att.late || 0) + (att.absent || 0);
+  const ap = pct((att.present || 0) + (att.late || 0), tot);
+  const byLevel = ov.by_level || [];
+  const totalSt = byLevel.reduce((s, r) => s + r.n, 0), noCircle = byLevel.reduce((s, r) => s + r.no_circle, 0);
+  const steps = [];
+  if (!REF.years.length) steps.push(['أضف العام الدراسي ومواعيد الاختبارات', 'years']);
+  if (!REF.subjects.length) steps.push(['أضف مواد كل مستوى (الكتب المقررة)', 'levels']);
+  if (!ov.teachers) steps.push(['أضف المعلمين والمشرفين', 'staff']);
+  if (REF.years.length && !ov.circles) steps.push(['أضف حلقات العام', 'circles']);
+  if (ov.circles && !totalSt) steps.push(['أضف الطلاب ووزّعهم على الحلقات', 'students']);
+  el.innerHTML = (steps.length ? '<div class="card" style="border-color:var(--gold)"><div class="card-head"><h3>🚀 خطوات البداية</h3></div><div class="card-body">' + steps.map((s, i) => '<div class="row mb"><span class="badge bg-gold">' + ar(i + 1) + '</span><span class="grow">' + esc(s[0]) + '</span><a class="btn btn-sm btn-primary" href="#' + s[1] + '">ابدأ</a></div>').join('') + '</div></div>' : '') +
+    '<div class="stats-row">' +
+    '<div class="stat-card"><div class="l">الطلاب (' + esc(ov.year ? ov.year.name : '—') + ')</div><div class="v">' + ar(totalSt) + '</div><div class="s">' + (noCircle ? '<a href="#distribute">⚠️ ' + ar(noCircle) + ' من غير حلقة</a>' : 'كلهم في حلقات') + '</div></div>' +
+    '<div class="stat-card gold"><div class="l">المعلمين</div><div class="v">' + ar(ov.teachers || 0) + '</div><div class="s">الحلقات: ' + ar(ov.circles || 0) + '</div></div>' +
+    '<div class="stat-card blue"><div class="l">أولياء الأمور</div><div class="v">' + ar(ov.parents || 0) + '</div><div class="s">حساب أسرة</div></div>' +
+    '<div class="stat-card purple"><div class="l">حضور آخر جمعة</div><div class="v">' + (ap == null ? '—' : fmtNum(ap) + '٪') + '</div><div class="s">' + (att.date ? esc(fmtDate(att.date)) + ' • غياب ' + ar(att.absent || 0) : 'لسه مفيش حضور') + '</div></div>' +
+    '</div><div class="grid-2"><div class="card"><div class="card-head"><h3>' + ic('layers') + ' الطلاب حسب المستوى</h3></div><div class="card-body p0">' +
+    tableHtml([{ h: 'المستوى', f: r => esc(r.level) }, { h: 'القسم', f: r => badge(r.section, r.scode === 'girls' ? 'bg-purple' : 'bg-blue') }, { h: 'الطلاب', cls: 'num', f: r => '<b>' + ar(r.n) + '</b>' }, { h: 'من غير حلقة', cls: 'num', f: r => r.no_circle ? badge(ar(r.no_circle), 'bg-gold') : '—' }], byLevel, { empty: 'لسه مفيش طلاب' }) +
+    '</div></div><div class="card"><div class="card-head"><h3>' + ic('calendar') + ' الاختبارات</h3><a class="btn btn-sm btn-outline" href="#results">النتائج</a></div><div class="card-body">' +
+    (ov.next_exam ? '<div class="mini mb"><h4>📝 الاختبار الجاي: ' + esc(ov.next_exam.name) + '</h4><div class="muted">' + esc(fmtDate(ov.next_exam.date)) + ' — بعد ' + ar(Math.max(0, Math.round((parseISO(ov.next_exam.date) - parseISO(today())) / 86400000))) + ' يوم</div></div>' : '<div class="muted mb">مفيش اختبار جاي متسجّل</div>') +
+    (ov.unpublished ? '<div class="mini" style="border-color:var(--gold)"><h4>⏳ ' + ar(ov.unpublished) + ' اختبار نتيجته لسه ما اتنشرتش</h4><a href="#results" class="small">انشر النتيجة ←</a></div>' : '') +
+    '</div></div></div>';
+}
+
+/* ─────────── الأعوام الدراسية والاختبارات ─────────── */
+async function pgYears(el) {
+  const exams = await q(db.from('exams').select('*').order('exam_date'));
+  el.innerHTML = '<div class="row between mb"><p class="muted">العام الدراسي بيبدأ نص أكتوبر وبيخلص قبل العام الجاي • الاختبار الموحّد للأكاديمية كل شهرين تقريباً</p><button class="btn btn-primary" id="y-add">' + ic('plus') + ' عام دراسي جديد</button></div>' +
+    (REF.years.length ? REF.years.map(y => {
+      const ex = exams.filter(x => x.year_id === y.id);
+      return '<div class="card"><div class="card-head"><h3>' + ic('calendar') + ' ' + esc(y.name) + ' ' + (y.id === REF.curYear ? badge('الحالي', 'bg-green') : '') + '</h3><div class="row">' +
+        '<span class="muted small">' + esc(fmtDate(y.start_date, false)) + ' ← ' + esc(fmtDate(y.end_date, false)) + ' • النجاح ' + ar(y.pass_percent) + '٪' + (Number(y.min_attendance) ? ' • حضور ' + ar(y.min_attendance) + '٪' : '') + '</span>' +
+        '<button class="btn btn-sm btn-outline" data-ey="' + y.id + '">' + ic('edit') + ' تعديل</button><button class="btn btn-sm btn-primary" data-ax="' + y.id + '">' + ic('plus') + ' اختبار</button>' +
+        (ex.length ? '' : '<button class="btn btn-sm btn-gold" data-sg="' + y.id + '">⚡ اقترح المواعيد</button>') + '</div></div><div class="card-body p0">' +
+        tableHtml([
+          { h: '#', cls: 'num', f: (x, i) => ar(i + 1) },
+          { h: 'الاختبار', f: x => '<b>' + esc(x.name) + '</b>' },
+          { h: 'التاريخ', f: x => esc(fmtDate(x.exam_date)) + (x.exam_date < today() ? '' : ' ' + badge('جاي', 'bg-blue')) },
+          { h: 'الوزن', cls: 'num', f: x => ar(x.weight) },
+          { h: 'النتيجة', f: x => x.results_published ? badge('منشورة', 'bg-green') : badge('مش منشورة', 'bg-gray') },
+          { h: '', cls: 'acts', f: x => '<button class="icon-btn" data-ex="' + x.id + '">' + ic('edit') + '</button><button class="icon-btn" data-dx="' + x.id + '">' + ic('trash') + '</button>' }
+        ], ex, { empty: 'لسه مفيش اختبارات للعام ده', emptyIcon: '📝' }) + '</div></div>';
+    }).join('') : '<div class="card">' + emptyHtml('لسه مفيش أعوام دراسية', '📅') + '</div>');
+  const reload = async () => { await loadRef(); App.syncYears(); App.refresh(); };
+  function yearForm(y) {
+    const s = new Date(); const st = new Date(s.getMonth() >= 9 ? s.getFullYear() : s.getFullYear() - 1, 9, 15);
+    formModal({
+      title: y ? 'تعديل ' + y.name : 'عام دراسي جديد',
+      fields: [
+        { k: 'name', l: 'الاسم', v: y ? y.name : st.getFullYear() + '/' + (st.getFullYear() + 1), req: true, full: true, hint: 'مثال: 2026/2027 أو ١٤٤٨هـ' },
+        { k: 'start_date', l: 'البداية', t: 'date', v: y ? y.start_date : localISO(st), req: true },
+        { k: 'end_date', l: 'النهاية', t: 'date', v: y ? y.end_date : localISO(new Date(st.getFullYear() + 1, 9, 13)), req: true },
+        { k: 'pass_percent', l: 'نسبة النجاح في كل مادة ٪', t: 'number', v: y ? y.pass_percent : 50, req: true },
+        { k: 'min_attendance', l: 'أقل نسبة حضور للانتقال ٪', t: 'number', v: y ? y.min_attendance : 0, hint: '٠ = مش شرط' },
+        { k: 'notes', l: 'ملاحظات', t: 'textarea', v: y && y.notes, full: true }
+      ],
+      onSubmit: async v => {
+        const row = { name: v.name, start_date: v.start_date, end_date: v.end_date, pass_percent: v.pass_percent, min_attendance: v.min_attendance || 0, notes: v.notes || null };
+        const r = y ? await q(db.from('academic_years').update(row).eq('id', y.id).select('id')) : await q(db.from('academic_years').insert(row).select('id'));
+        if (!r.length) throw new Error('ما اتحفظش');
+        toast('اتحفظ ✓', 'ok'); await reload();
+      }
+    });
+  }
+  function examForm(yid, x) {
+    const y = REF.years.find(z => z.id === yid);
+    const n = exams.filter(e => e.year_id === yid).length;
+    const names = ['الاختبار الأول', 'الاختبار الثاني', 'الاختبار الثالث', 'الاختبار الرابع', 'الاختبار الخامس', 'الاختبار السادس'];
+    formModal({
+      title: x ? 'تعديل ' + x.name : 'اختبار جديد — ' + y.name,
+      fields: [
+        { k: 'name', l: 'الاسم', v: x ? x.name : (names[n] || 'اختبار ' + (n + 1)), req: true },
+        { k: 'exam_date', l: 'التاريخ', t: 'date', v: x ? x.exam_date : '', req: true, hint: 'اليوم الموحّد للأكاديمية كلها' },
+        { k: 'weight', l: 'الوزن في المعدل السنوي', t: 'number', v: x ? x.weight : 1, hint: 'مثلاً اختبار آخر السنة = ٢' },
+        { k: 'notes', l: 'ملاحظات', t: 'textarea', v: x && x.notes, full: true }
+      ],
+      onSubmit: async v => {
+        const row = { year_id: yid, name: v.name, exam_date: v.exam_date, weight: v.weight || 1, notes: v.notes || null };
+        const r = x ? await q(db.from('exams').update(row).eq('id', x.id).select('id')) : await q(db.from('exams').insert(row).select('id'));
+        if (!r.length) throw new Error('ما اتحفظش');
+        toast('اتحفظ ✓', 'ok'); App.refresh();
+      }
+    });
+  }
+  el.querySelector('#y-add').onclick = () => yearForm(null);
+  el.onclick = async e => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.ey) yearForm(REF.years.find(y => y.id === b.dataset.ey));
+    if (b.dataset.ax) examForm(b.dataset.ax, null);
+    if (b.dataset.ex) { const x = exams.find(z => z.id === b.dataset.ex); examForm(x.year_id, x); }
+    if (b.dataset.dx) {
+      const x = exams.find(z => z.id === b.dataset.dx);
+      if (!await confirmBox('حذف «' + esc(x.name) + '»؟ (لو عليه درجات مش هيتحذف)', 'حذف', true)) return;
+      try { const r = await q(db.from('exams').delete().eq('id', x.id).select('id')); if (!r.length) throw new Error('ما اتحذفش'); toast('اتحذف', 'ok'); App.refresh(); } catch (er) { toast(er.message, 'err'); }
+    }
+    if (b.dataset.sg) {
+      const y = REF.years.find(z => z.id === b.dataset.sg);
+      const out = []; const names = ['الاختبار الأول', 'الاختبار الثاني', 'الاختبار الثالث', 'الاختبار الرابع', 'الاختبار الخامس'];
+      for (let i = 1; i <= 5; i++) { const d = parseISO(y.start_date); d.setDate(d.getDate() + i * 56); while (d.getDay() !== 5) d.setDate(d.getDate() + 1); if (localISO(d) <= y.end_date) out.push({ year_id: y.id, name: names[i - 1], exam_date: localISO(d), weight: 1 }); }
+      if (!await confirmBox('هضيف ' + ar(out.length) + ' اختبارات كل ٨ أسابيع (يوم جمعة):<br>' + out.map(o => '• ' + esc(o.name) + ' — ' + esc(fmtDate(o.exam_date))).join('<br>') + '<br><br>تقدر تعدّل أي تاريخ بعدها.', 'إضافة')) return;
+      try { const r = await q(db.from('exams').insert(out).select('id')); toast('اتضاف ' + ar(r.length) + ' اختبار ✓', 'ok'); App.refresh(); } catch (er) { toast(er.message, 'err'); }
+    }
+  };
+}
+
+/* ─────────── المستويات والمواد ─────────── */
+async function pgLevels(el) {
+  const st = pickState('lv', { level: REF.levels[0] && REF.levels[0].id });
+  const L = levelObj(st.level) || REF.levels[0]; st.level = L.id;
+  const subs = REF.subjects.filter(s => s.level_id === L.id);
+  el.innerHTML = '<div class="tabs">' + REF.levels.map(l => '<button class="tab ' + (l.id === L.id ? 'active' : '') + '" data-l="' + l.id + '">' + esc(l.name) + (l.is_active ? '' : ' (موقوف)') + '</button>').join('') + '</div>' +
+    '<div class="card"><div class="card-head"><h3>' + ic('layers') + ' ' + esc(L.name) + ' ' + (L.is_final ? badge('آخر مستوى — بعده تخرّج', 'bg-purple') : '') + '</h3><button class="btn btn-sm btn-outline" id="lv-ed">' + ic('edit') + ' تعديل المستوى</button></div>' +
+    (L.description ? '<div class="card-body muted">' + esc(L.description) + '</div>' : '') + '</div>' +
+    '<div class="card"><div class="card-head"><h3>' + ic('book') + ' المواد والكتب المقررة</h3><button class="btn btn-sm btn-primary" id="sb-add">' + ic('plus') + ' مادة</button></div><div class="card-body p0">' +
+    tableHtml([
+      { h: '#', cls: 'num', f: s => ar(s.ord) },
+      { h: 'المادة', f: s => '<b>' + esc(s.name) + '</b>' },
+      { h: 'الكتاب المقرر', f: s => esc(s.book_title || '—') + (s.author ? '<div class="muted">' + esc(s.author) + '</div>' : '') },
+      { h: 'الدرجة العظمى', cls: 'num', f: s => ar(s.max_grade) },
+      { h: 'الحالة', f: s => s.is_active ? badge('مفعّلة', 'bg-green') : badge('موقوفة', 'bg-gray') },
+      { h: '', cls: 'acts', f: s => '<button class="icon-btn" data-es="' + s.id + '">' + ic('edit') + '</button><button class="icon-btn" data-ds="' + s.id + '">' + ic('trash') + '</button>' }
+    ], subs, { empty: 'لسه مفيش مواد للمستوى ده', emptyIcon: '📚', rowCls: s => s.is_active ? '' : 'off' }) + '</div></div>' +
+    '<p class="muted">💡 المادة اللي عليها درجات ماينفعش تتحذف — اوقفها بدل الحذف. الكتب نفسها (ملفات PDF) بتترفع من صفحة «الكتب».</p>';
+  el.querySelectorAll('.tab').forEach(t => t.onclick = () => { st.level = t.dataset.l; App.refresh(); });
+  const after = async () => { await loadRef(); App.refresh(); };
+  el.querySelector('#lv-ed').onclick = () => formModal({
+    title: 'تعديل ' + L.name, fields: [
+      { k: 'name', l: 'الاسم', v: L.name, req: true }, { k: 'short_name', l: 'الاسم المختصر', v: L.short_name },
+      { k: 'description', l: 'الوصف', t: 'textarea', v: L.description, full: true },
+      { k: 'is_final', l: 'آخر مستوى (اللي بيخلّصه بيتخرّج)', t: 'check', v: L.is_final, full: true },
+      { k: 'is_active', l: 'مفعّل', t: 'check', v: L.is_active }
+    ], onSubmit: async v => { const r = await q(db.from('levels').update(v).eq('id', L.id).select('id')); if (!r.length) throw new Error('ما اتحفظش'); toast('اتحفظ ✓', 'ok'); await after(); }
+  });
+  function form(s) {
+    formModal({
+      title: s ? 'تعديل ' + s.name : 'مادة جديدة — ' + L.name, fields: [
+        { k: 'name', l: 'اسم المادة', v: s && s.name, req: true, ph: 'العقيدة / الفقه / الحديث…' },
+        { k: 'book_title', l: 'الكتاب المقرر', v: s && s.book_title },
+        { k: 'author', l: 'المؤلف / الشارح', v: s && s.author },
+        { k: 'max_grade', l: 'الدرجة العظمى في الاختبار', t: 'number', v: s ? s.max_grade : 100, req: true },
+        { k: 'ord', l: 'الترتيب', t: 'number', v: s ? s.ord : subs.length + 1 },
+        { k: 'description', l: 'وصف', t: 'textarea', v: s && s.description, full: true },
+        { k: 'is_active', l: 'مفعّلة', t: 'check', v: s ? s.is_active : true }
+      ], onSubmit: async v => {
+        const row = Object.assign({ level_id: L.id }, v, { ord: v.ord || 0 });
+        const r = s ? await q(db.from('subjects').update(row).eq('id', s.id).select('id')) : await q(db.from('subjects').insert(row).select('id'));
+        if (!r.length) throw new Error('ما اتحفظش'); toast('اتحفظ ✓', 'ok'); await after();
+      }
+    });
+  }
+  el.querySelector('#sb-add').onclick = () => form(null);
+  el.onclick = async e => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.es) form(subs.find(s => s.id === b.dataset.es));
+    if (b.dataset.ds) {
+      const s = subs.find(x => x.id === b.dataset.ds);
+      if (!await confirmBox('حذف مادة «' + esc(s.name) + '»؟', 'حذف', true)) return;
+      try { const r = await q(db.from('subjects').delete().eq('id', s.id).select('id')); if (!r.length) throw new Error('ما اتحذفتش'); toast('اتحذفت', 'ok'); await after(); } catch (er) { toast(er.message + ' — اوقفها بدل الحذف', 'err'); }
+    }
+  };
+}
+
+/* ─────────── الحلقات ─────────── */
+async function pgCircles(el) {
+  if (needYear(el)) return;
+  const y = yearObj();
+  const [circles, staff, enr, cst] = await Promise.all([Adm.circles(y.id), Adm.staff(), Adm.enroll(y.id), q(db.from('circle_subject_teachers').select('*'))]);
+  const cnt = groupBy(enr.filter(e => e.circle_id && e.status !== 'withdrawn'), e => e.circle_id);
+  const noC = enr.filter(e => !e.circle_id && e.status !== 'withdrawn').length;
+  const sm = {}; staff.forEach(u => sm[u.id] = u);
+  el.innerHTML = '<div class="row between mb"><div class="row"><span class="muted">حلقات ' + esc(y.name) + '</span>' + (noC ? '<a class="badge bg-gold" href="#distribute">⚠️ ' + ar(noC) + ' طالب من غير حلقة — وزّعهم</a>' : '') + '</div><button class="btn btn-primary" id="c-add">' + ic('plus') + ' حلقة جديدة</button></div>' +
+    REF.sections.map(sec => {
+      const list = circles.filter(c => c.section_id === sec.id).sort((a, b) => (levelObj(a.level_id).ord - levelObj(b.level_id).ord) || a.name.localeCompare(b.name, 'ar'));
+      return '<div class="card"><div class="card-head"><h3>' + esc(sec.name) + ' ' + badge(ar(list.length) + ' حلقة', 'bg-gray') + '</h3></div><div class="card-body p0">' +
+        tableHtml([
+          { h: 'الحلقة', f: c => '<b>' + esc(c.name) + '</b>' + (c.location ? '<div class="muted">' + esc(c.location) + '</div>' : '') },
+          { h: 'المستوى', f: c => badge(levelName(c.level_id), 'bg-gold') },
+          { h: 'المعلم', f: c => esc(c.teacher_id && sm[c.teacher_id] ? sm[c.teacher_id].full_name : '—') + (cst.filter(x => x.circle_id === c.id).length ? '<div class="muted small">+ ' + ar(cst.filter(x => x.circle_id === c.id).length) + ' معلم مادة</div>' : '') },
+          { h: 'الطلاب', cls: 'num', f: c => '<b>' + ar((cnt[c.id] || []).length) + '</b>' },
+          { h: 'الحالة', f: c => c.is_active ? badge('نشطة', 'bg-green') : badge('موقوفة', 'bg-gray') },
+          { h: '', cls: 'acts', f: c => '<button class="btn btn-xs btn-outline" data-st="' + c.id + '">' + ic('users') + ' الطلاب</button> <button class="btn btn-xs btn-outline" data-sub="' + c.id + '">معلمين المواد</button> <button class="icon-btn" data-ed="' + c.id + '">' + ic('edit') + '</button><button class="icon-btn" data-del="' + c.id + '">' + ic('trash') + '</button>' }
+        ], list, { empty: 'مفيش حلقات في القسم ده', emptyIcon: '🕌', rowCls: c => c.is_active ? '' : 'off' }) + '</div></div>';
+    }).join('');
+  function form(c) {
+    formModal({
+      title: c ? 'تعديل ' + c.name : 'حلقة جديدة — ' + y.name,
+      fields: [
+        { k: 'name', l: 'اسم الحلقة', v: c && c.name, req: true, ph: 'مثال: حلقة أبي بكر' },
+        { k: 'section_id', l: 'القسم', t: 'select', o: REF.sections.map(s => ({ v: s.id, t: s.name })), v: c ? c.section_id : REF.sections[0].id, req: true },
+        { k: 'level_id', l: 'المستوى', t: 'select', o: REF.levels.filter(l => l.is_active).map(l => ({ v: l.id, t: l.name })), v: c ? c.level_id : REF.levels[0].id, req: true },
+        { k: 'teacher_id', l: 'المعلم', t: 'select', o: teacherOpts(staff, c ? c.section_id : REF.sections[0].id), v: c ? c.teacher_id || '' : '' },
+        { k: 'location', l: 'المكان', v: c && c.location, ph: 'مثال: الدور الثاني' },
+        { k: 'is_active', l: 'نشطة', t: 'check', v: c ? c.is_active : true }
+      ],
+      onOpen: body => { const s = body.querySelector('#f_section_id'), t = body.querySelector('#f_teacher_id'); s.onchange = () => { t.innerHTML = optHtml(teacherOpts(staff, s.value), ''); }; },
+      onSubmit: async v => {
+        const row = { year_id: y.id, name: v.name, section_id: v.section_id, level_id: v.level_id, teacher_id: v.teacher_id || null, location: v.location || null, is_active: v.is_active };
+        const r = c ? await q(db.from('circles').update(row).eq('id', c.id).select('id')) : await q(db.from('circles').insert(row).select('id'));
+        if (!r.length) throw new Error('ما اتحفظش'); toast('اتحفظت ✓', 'ok'); App.refresh();
+      }
+    });
+  }
+  el.querySelector('#c-add').onclick = () => form(null);
+  el.onclick = async e => {
+    const b = e.target.closest('button'); if (!b) return;
+    const c = circles.find(x => x.id === (b.dataset.ed || b.dataset.del || b.dataset.st || b.dataset.sub));
+    if (!c) return;
+    if (b.dataset.ed) form(c);
+    if (b.dataset.st) circleMembers(c, enr);
+    if (b.dataset.sub) subjectTeachers(c, staff, cst);
+    if (b.dataset.del) {
+      if (!await confirmBox('حذف «' + esc(c.name) + '»؟<br><small>الحلقة اللي ليها حضور أو دروس أو واجبات مش هتتحذف — اوقفها بدل كده.</small>', 'حذف', true)) return;
+      try { const r = await q(db.from('circles').delete().eq('id', c.id).select('id')); if (!r.length) throw new Error('ما اتحذفتش'); toast('اتحذفت', 'ok'); App.refresh(); } catch (er) { toast(er.message, 'err'); }
+    }
+  };
+}
+async function circleMembers(c, enr) {
+  const m = modal({ title: 'طلاب ' + c.name + ' — ' + levelName(c.level_id), body: loadingHtml(), wide: true });
+  try {
+    const studs = await circleStudents(c.id);
+    m.body.innerHTML = '<div class="row between mb"><span class="muted">' + ar(studs.length) + ' طالب</span><button class="btn btn-sm btn-primary" id="cm-add">' + ic('plus') + ' إضافة طلاب للحلقة</button></div>' +
+      tableHtml([{ h: 'الطالب', f: s => esc(s.full_name) }, { h: 'الكود', f: s => esc(s.code || '') }, { h: 'الحالة', f: s => badge(ENR_AR[s.enr], ENR_CLS[s.enr]) },
+        { h: '', cls: 'acts', f: s => '<button class="icon-btn" data-card="' + s.id + '" title="الملف">' + ic('eye') + '</button><button class="btn btn-xs btn-danger" data-rm="' + s.id + '">إخراج</button>' }], studs, { empty: 'لسه مفيش طلاب' });
+    m.body.onclick = async e => {
+      const rm = e.target.closest('[data-rm]'), cd = e.target.closest('[data-card]');
+      if (cd) Mod.studentCard(cd.dataset.card);
+      if (rm) { try { await rpc('enroll_set_circle', { p_students: [rm.dataset.rm], p_circle: null, p_year: c.year_id }); toast('اتشال من الحلقة', 'ok'); m.close(); circleMembers(c, enr); } catch (er) { toast(er.message, 'err'); } }
+    };
+    m.body.querySelector('#cm-add').onclick = async () => {
+      const all = stuRows(await Adm.students(), await Adm.enroll(c.year_id), [], []).filter(s => s.section_id === c.section_id && s.status === 'active' && s.circle_id !== c.id && (s.enr ? s.enr.level_id === c.level_id : s.level_id === c.level_id));
+      const body = document.createElement('div');
+      body.innerHTML = '<p class="muted mb">طلاب ' + esc(levelName(c.level_id)) + ' في ' + esc(secName(c.section_id)) + ' (اللي من غير حلقة الأول)</p><div class="search mb"><input class="inp" id="cp-q" placeholder="بحث…">' + ic('search') + '</div><div id="cp-l" style="max-height:50vh;overflow:auto"></div>';
+      const draw = () => {
+        const qv = body.querySelector('#cp-q').value;
+        const list = all.filter(s => matches(s.full_name + ' ' + s.code, qv)).sort((a, b) => (a.circle_id ? 1 : 0) - (b.circle_id ? 1 : 0) || byName(a, b));
+        body.querySelector('#cp-l').innerHTML = list.length ? list.map(s => '<label class="chk" style="display:flex;padding:6px 4px;border-bottom:1px solid #eef3ef"><input type="checkbox" value="' + s.id + '"> ' + esc(s.full_name) + ' <small class="muted">' + esc(s.code) + (s.circle_id ? ' • في حلقة تانية' : ' • من غير حلقة') + '</small></label>').join('') : emptyHtml('مفيش طلاب متاحين', '👥');
+      };
+      body.querySelector('#cp-q').oninput = draw; draw();
+      modal({ title: 'إضافة طلاب لـ ' + c.name, body, actions: [{ label: 'إضافة المحددين', cls: 'btn-primary', onClick: async () => {
+        const ids = Array.from(body.querySelectorAll('input:checked')).map(x => x.value); if (!ids.length) throw new Error('اختار طالب');
+        const n = await rpc('enroll_set_circle', { p_students: ids, p_circle: c.id }); toast('اتضاف ' + ar(n) + ' ✓', 'ok'); m.close(); circleMembers(c, enr); App.refresh(); return true;
+      } }, { label: 'إلغاء', close: true }] });
+    };
+  } catch (e) { m.body.innerHTML = emptyHtml(e.message, '⚠️'); }
+}
+function subjectTeachers(c, staff, cst) {
+  const subs = levelSubjects(c.level_id);
+  if (!subs.length) return toast('مفيش مواد لـ' + levelName(c.level_id) + ' — أضفها الأول', 'err');
+  const cur = {}; cst.filter(x => x.circle_id === c.id).forEach(x => cur[x.subject_id] = x.teacher_id);
+  formModal({
+    title: 'معلمين المواد — ' + c.name,
+    intro: '<p class="muted mb">لو المادة بيدرّسها معلم غير معلم الحلقة اختاره هنا • فاضي = معلم الحلقة نفسه</p>',
+    fields: subs.map(s => ({ k: s.id, l: s.name, t: 'select', o: teacherOpts(staff, c.section_id, '— معلم الحلقة —'), v: cur[s.id] || '' })),
+    onSubmit: async v => {
+      for (const s of subs) {
+        const t = v[s.id] || null;
+        if (t === (cur[s.id] || null)) continue;
+        if (t) { const r = await q(db.from('circle_subject_teachers').upsert({ circle_id: c.id, subject_id: s.id, teacher_id: t }, { onConflict: 'circle_id,subject_id' }).select('circle_id')); if (!r.length) throw new Error('ما اتحفظش'); }
+        else await q(db.from('circle_subject_teachers').delete().eq('circle_id', c.id).eq('subject_id', s.id).select('circle_id'));
+      }
+      toast('اتحفظ ✓', 'ok'); App.refresh();
+    }
+  });
+}
+
+/* ─────────── توزيع الطلاب على الحلقات ─────────── */
+async function pgDistribute(el) {
+  if (needYear(el)) return;
+  const y = yearObj();
+  const [students, enr, circles] = await Promise.all([Adm.students(), Adm.enroll(y.id), Adm.circles(y.id)]);
+  const rows = stuRows(students, enr, [], []).filter(s => s.enr && !s.enr.circle_id && s.enr.status !== 'withdrawn' && s.status === 'active');
+  const groups = groupBy(rows, s => s.section_id + '|' + s.enr.level_id);
+  el.innerHTML = '<p class="muted mb">الطلاب المسجّلين في ' + esc(y.name) + ' ومالهمش حلقة (زي اللي انتقلوا لمستوى جديد) — حدد واختار الحلقة.</p>' +
+    (Object.keys(groups).length ? Object.keys(groups).map(k => {
+      const [sec, lev] = k.split('|'); const list = groups[k].sort(byName);
+      const cs = circles.filter(c => c.section_id === sec && c.level_id === lev && c.is_active);
+      return '<div class="card" data-g="' + k + '"><div class="card-head"><h3>' + esc(levelName(lev)) + ' — ' + esc(secName(sec)) + ' ' + badge(ar(list.length), 'bg-gold') + '</h3><div class="row">' +
+        '<label class="chk"><input type="checkbox" data-all> الكل</label><select data-c>' + (cs.length ? cs.map(c => '<option value="' + c.id + '">' + esc(c.name) + '</option>').join('') : '<option value="">— مفيش حلقات للمستوى ده —</option>') + '</select>' +
+        '<button class="btn btn-sm btn-primary" data-go' + (cs.length ? '' : ' disabled') + '>نقل للحلقة</button></div></div><div class="card-body">' +
+        list.map(s => '<label class="chk" style="display:inline-flex;width:240px;padding:4px 0"><input type="checkbox" value="' + s.id + '"> ' + esc(s.full_name) + ' <small class="muted">' + esc(s.code) + '</small></label>').join('') + '</div></div>';
+    }).join('') : '<div class="card">' + emptyHtml('كل الطلاب في حلقات ✓', '✅') + '</div>');
+  el.onclick = async e => {
+    const card = e.target.closest('[data-g]'); if (!card) return;
+    if (e.target.matches('[data-all]')) card.querySelectorAll('.card-body input').forEach(i => i.checked = e.target.checked);
+    if (e.target.closest('[data-go]')) {
+      const ids = Array.from(card.querySelectorAll('.card-body input:checked')).map(i => i.value);
+      const cid = card.querySelector('[data-c]').value;
+      if (!ids.length) return toast('حدد طلاب', 'err');
+      try { const n = await rpc('enroll_set_circle', { p_students: ids, p_circle: cid }); toast('اتنقل ' + ar(n) + ' طالب ✓', 'ok'); App.refresh(); } catch (er) { toast(er.message, 'err'); }
+    }
+  };
+}
+
+/* ─────────── الطلاب ─────────── */
+async function pgStudents(el) {
+  const st = pickState('stu', { sec: '', lev: '', circle: '', status: 'active', q: '' });
+  const y = yearObj();
+  const [students, enr, links, parents, circles] = await Promise.all([Adm.students(), Adm.enroll(y && y.id), Adm.links(), Adm.parents(), Adm.circles(y && y.id)]);
+  const rows = stuRows(students, enr, links, parents);
+  const cm = {}; circles.forEach(c => cm[c.id] = c);
+  el.innerHTML = '<div class="card"><div class="card-head"><div class="filters">' +
+    '<div class="search"><input id="s-q" placeholder="اسم أو كود…" value="' + esc(st.q) + '">' + ic('search') + '</div>' +
+    '<select id="s-sec">' + optHtml([{ v: '', t: 'كل الأقسام' }].concat(REF.sections.map(s => ({ v: s.id, t: s.name }))), st.sec) + '</select>' +
+    '<select id="s-lev">' + optHtml([{ v: '', t: 'كل المستويات' }].concat(REF.levels.map(l => ({ v: l.id, t: l.name }))), st.lev) + '</select>' +
+    '<select id="s-cir">' + optHtml([{ v: '', t: 'كل الحلقات' }, { v: 'none', t: '— من غير حلقة —' }].concat(circleOpts(circles)), st.circle) + '</select>' +
+    '<select id="s-st">' + optHtml([{ v: '', t: 'كل الحالات' }, { v: 'active', t: 'نشط' }, { v: 'graduated', t: 'متخرج' }, { v: 'withdrawn', t: 'منسحب' }, { v: 'noparent', t: 'من غير ولي أمر' }], st.status) + '</select>' +
+    '</div><div class="row"><button class="btn btn-sm btn-outline" id="s-csv">' + ic('download') + ' Excel</button><button class="btn btn-sm btn-outline" id="s-bulk">' + ic('users') + ' إضافة جماعية</button><button class="btn btn-sm btn-primary" id="s-add">' + ic('plus') + ' طالب جديد</button></div></div>' +
+    '<div class="row" style="padding:8px 18px;border-bottom:1px solid var(--border)"><span class="muted small" id="s-count"></span><span class="grow"></span><button class="btn btn-xs btn-outline" id="s-pw">' + ic('key') + ' كلمات مرور جديدة للمحددين + طباعة</button></div>' +
+    '<div class="card-body p0" id="s-list"></div></div>';
+  function filtered() {
+    return rows.filter(s => (!st.sec || s.section_id === st.sec) && (!st.lev || s.level_id === st.lev) &&
+      (!st.circle || (st.circle === 'none' ? !s.circle_id : s.circle_id === st.circle)) &&
+      (!st.status || (st.status === 'noparent' ? !s.parent_id && s.status === 'active' : s.status === st.status)) && matches(s.full_name + ' ' + s.code, st.q));
+  }
+  function draw() {
+    const list = filtered();
+    el.querySelector('#s-count').textContent = ar(list.length) + ' طالب';
+    el.querySelector('#s-list').innerHTML = tableHtml([
+      { h: '', f: s => '<input type="checkbox" data-sel="' + s.id + '">' },
+      { h: 'الطالب', f: s => '<b>' + esc(s.full_name) + '</b><div class="muted small" dir="ltr" style="text-align:right">' + esc(s.code) + '</div>' },
+      { h: 'القسم', f: s => secBadge(s.section_id) },
+      { h: 'المستوى', f: s => esc(levelName(s.enr ? s.enr.level_id : s.level_id)) },
+      { h: 'الحلقة', f: s => s.circle_id && cm[s.circle_id] ? esc(cm[s.circle_id].name) : (s.status === 'active' ? badge('من غير حلقة', 'bg-gold') : '—') },
+      { h: 'ولي الأمر', f: s => s.parent ? esc(s.parent.full_name) + '<div class="muted small">' + esc(loginOf(s.parent)) + '</div>' : '<button class="btn btn-xs btn-outline" data-np="' + s.id + '">+ حساب</button>' },
+      { h: 'هاتف الأب', f: s => '<span dir="ltr">' + esc(s.father_phone || '—') + '</span>' },
+      { h: 'الحالة', f: s => s.status === 'active' ? (s.is_active ? badge('نشط', 'bg-green') : badge('موقوف الدخول', 'bg-red')) : badge(STU_AR[s.status], 'bg-gray') },
+      { h: '', cls: 'acts', f: s => '<button class="icon-btn" data-card="' + s.id + '" title="الملف">' + ic('eye') + '</button><button class="icon-btn" data-ed="' + s.id + '" title="تعديل">' + ic('edit') + '</button><button class="icon-btn" data-mv="' + s.id + '" title="الحلقة">' + ic('move') + '</button><button class="icon-btn" data-pw="' + s.id + '" title="كلمة مرور">' + ic('key') + '</button><button class="icon-btn" data-del="' + s.id + '" title="حذف">' + ic('trash') + '</button>' }
+    ], list.slice(0, 500), { empty: 'مفيش طلاب بالفلتر ده', emptyIcon: '🎓', rowCls: s => s.status !== 'active' ? 'off' : '' }) + (list.length > 500 ? '<p class="muted" style="padding:10px">بيظهر أول ٥٠٠ — استخدم البحث</p>' : '');
+  }
+  draw();
+  const re = () => { st.q = el.querySelector('#s-q').value; st.sec = el.querySelector('#s-sec').value; st.lev = el.querySelector('#s-lev').value; st.circle = el.querySelector('#s-cir').value; st.status = el.querySelector('#s-st').value; draw(); };
+  el.querySelector('#s-q').oninput = debounce(re, 250);
+  ['#s-sec', '#s-lev', '#s-cir', '#s-st'].forEach(s => el.querySelector(s).onchange = re);
+  el.querySelector('#s-add').onclick = () => studentForm(null, circles);
+  el.querySelector('#s-bulk').onclick = () => bulkStudents(circles);
+  el.querySelector('#s-csv').onclick = () => downloadCSV('الطلاب.csv', [['الاسم', 'الكود', 'القسم', 'المستوى', 'الحلقة', 'ولي الأمر', 'كود ولي الأمر', 'هاتف الأب', 'هاتف الأم', 'المدرسة', 'الحالة']].concat(filtered().map(s => [s.full_name, s.code, secName(s.section_id), levelName(s.level_id), s.circle_id && cm[s.circle_id] ? cm[s.circle_id].name : '', s.parent ? s.parent.full_name : '', s.parent ? loginOf(s.parent) : '', s.father_phone || '', s.mother_phone || '', s.school || '', STU_AR[s.status]])));
+  el.querySelector('#s-pw').onclick = async () => {
+    const ids = Array.from(el.querySelectorAll('[data-sel]:checked')).map(i => i.dataset.sel);
+    if (!ids.length) return toast('حدد الطلاب الأول (المربع جنب الاسم)', 'err');
+    if (!await confirmBox('هيتعمل كلمة مرور جديدة لـ ' + ar(ids.length) + ' طالب (القديمة هتبطل) وتتطبع. موافق؟', 'موافق')) return;
+    const out = [];
+    for (const id of ids) { try { const r = await rpc('admin_set_password', { p_user: id, p_password: null }); const s = rows.find(x => x.id === id); out.push({ name: r.full_name, login: r.username, password: r.password, extra: s ? levelName(s.level_id) : '' }); } catch (e) { toast(e.message, 'err'); } }
+    if (out.length) printSlips(out);
+  };
+  el.querySelector('#s-list').onclick = async e => {
+    const b = e.target.closest('button'); if (!b) return;
+    const id = b.dataset.card || b.dataset.ed || b.dataset.mv || b.dataset.pw || b.dataset.del || b.dataset.np;
+    const s = rows.find(x => x.id === id); if (!s) return;
+    if (b.dataset.card) Mod.studentCard(id);
+    if (b.dataset.ed) studentForm(s, circles);
+    if (b.dataset.np) parentForm(null, [s], rows);
+    if (b.dataset.mv) moveStudent(s, circles);
+    if (b.dataset.pw) {
+      if (!await confirmBox('كلمة مرور جديدة لـ' + esc(s.full_name) + '؟ (القديمة هتبطل)', 'موافق')) return;
+      try { const r = await rpc('admin_set_password', { p_user: id, p_password: null }); showCreds({ name: r.full_name, login: r.username, password: r.password, phone: s.father_phone }); } catch (er) { toast(er.message, 'err'); }
+    }
+    if (b.dataset.del) {
+      if (!await confirmBox('حذف الطالب «' + esc(s.full_name) + '»؟<br><small>لو ليه حضور أو درجات: الأفضل تخلّي حالته «منسحب» بدل الحذف.</small>', 'حذف', true)) return;
+      try { await rpc('admin_delete_user', { p_user: id, p_force: false }); toast('اتحذف', 'ok'); App.refresh(); }
+      catch (er) {
+        if (/سجلات/.test(er.message) && await confirmBox('⚠️ ' + esc(er.message) + '<br><br><b>الحذف النهائي هيمسح كل حضوره ودرجاته وواجباته.</b> متأكد؟', 'حذف نهائي', true)) {
+          try { await rpc('admin_delete_user', { p_user: id, p_force: true }); toast('اتحذف نهائياً', 'ok'); App.refresh(); } catch (x) { toast(x.message, 'err'); }
+        } else if (!/سجلات/.test(er.message)) toast(er.message, 'err');
+      }
+    }
+  };
+}
+function circleSelectOpts(circles, sec, lev) { return [{ v: '', t: '— من غير حلقة —' }].concat(circles.filter(c => c.year_id === REF.curYear && c.section_id === sec && c.level_id === lev && c.is_active).map(c => ({ v: c.id, t: c.name }))); }
+function studentForm(s, circles) {
+  const curCircles = circles.filter(c => c.year_id === REF.curYear);
+  const sec0 = s ? s.section_id : REF.sections[0].id, lev0 = s ? s.level_id : REF.levels[0].id;
+  const fields = [
+    { k: 'full_name', l: 'اسم الطالب رباعي', v: s && s.full_name, req: true, full: true },
+    { k: 'section_id', l: 'القسم', t: 'select', o: REF.sections.map(x => ({ v: x.id, t: x.name })), v: sec0, req: true },
+    { k: 'level_id', l: 'المستوى', t: 'select', o: REF.levels.map(x => ({ v: x.id, t: x.name })), v: lev0, req: true }
+  ];
+  if (!s) fields.push({ k: 'circle_id', l: 'الحلقة (العام الحالي)', t: 'select', o: circleSelectOpts(curCircles, sec0, lev0) });
+  fields.push(
+    { k: 'father_phone', l: 'هاتف الأب', t: 'tel', v: s && s.father_phone }, { k: 'mother_phone', l: 'هاتف الأم', t: 'tel', v: s && s.mother_phone },
+    { k: 'phone', l: 'هاتف الطالب', t: 'tel', v: s && s.phone }, { k: 'dob', l: 'تاريخ الميلاد', t: 'date', v: s && s.dob },
+    { k: 'school', l: 'المدرسة / الجامعة', v: s && s.school }, { k: 'grade', l: 'الصف الدراسي', v: s && s.grade },
+    { k: 'join_date', l: 'تاريخ الالتحاق', t: 'date', v: s ? s.join_date : today() }, { k: 'address', l: 'العنوان', v: s && s.address },
+    { k: 'notes', l: 'ملاحظات', t: 'textarea', v: s && s.notes, full: true });
+  if (s) fields.push({ k: 'status', l: 'الحالة', t: 'select', o: [{ v: 'active', t: 'نشط' }, { v: 'withdrawn', t: 'منسحب' }, { v: 'graduated', t: 'متخرج' }], v: s.status });
+  formModal({
+    title: s ? 'تعديل بيانات ' + s.full_name : 'طالب جديد', wide: true, fields,
+    intro: s ? '<p class="muted mb">⚠️ تغيير المستوى أو القسم بيشيل الطالب من حلقته في العام الحالي.</p>' : '',
+    onOpen: body => {
+      if (s) return;
+      const sec = body.querySelector('#f_section_id'), lev = body.querySelector('#f_level_id'), cir = body.querySelector('#f_circle_id');
+      const upd = () => { cir.innerHTML = optHtml(circleSelectOpts(curCircles, sec.value, lev.value), ''); };
+      sec.onchange = upd; lev.onchange = upd;
+    },
+    onSubmit: async v => {
+      if (s) {
+        const data = {}; ['full_name', 'phone', 'dob', 'school', 'grade', 'father_phone', 'mother_phone', 'address', 'notes', 'join_date', 'status', 'section_id', 'level_id'].forEach(k => { const old = k === 'full_name' ? s.full_name : k === 'phone' ? s.phone : s[k]; if (String(v[k] || '') !== String(old || '')) data[k] = v[k] || ''; });
+        if (!Object.keys(data).length) return true;
+        await rpc('student_update', { p_student: s.id, p_data: data }); toast('اتحفظ ✓', 'ok'); App.refresh();
+      } else {
+        const r = await rpc('add_student', { p_name: v.full_name, p_section: v.section_id, p_level: v.level_id, p_circle: v.circle_id || null, p_data: { phone: v.phone, dob: v.dob, school: v.school, grade: v.grade, father_phone: v.father_phone, mother_phone: v.mother_phone, address: v.address, notes: v.notes, join_date: v.join_date } });
+        App.refresh(); showCreds({ title: 'اتضاف الطالب ✓', name: r.full_name, login: r.code, password: r.password, phone: v.father_phone, note: 'الطالب يدخل من زرار «طالب» بالكود ده. ولي الأمر ليه حساب منفصل (صفحة أولياء الأمور).' });
+      }
+    }
+  });
+}
+function moveStudent(s, circles) {
+  const y = yearObj();
+  const lev = s.enr ? s.enr.level_id : s.level_id;
+  const opts2 = [{ v: '', t: '— من غير حلقة —' }].concat(circles.filter(c => c.section_id === s.section_id && c.level_id === lev && c.is_active).map(c => ({ v: c.id, t: c.name })));
+  formModal({
+    title: 'حلقة ' + s.full_name + ' — ' + y.name, intro: '<p class="muted mb">حلقات ' + esc(levelName(lev)) + ' في ' + esc(secName(s.section_id)) + ' • لتغيير المستوى عدّل بيانات الطالب</p>',
+    fields: [{ k: 'c', l: 'الحلقة', t: 'select', o: opts2, v: s.circle_id || '' }],
+    onSubmit: async v => { await rpc('enroll_set_circle', { p_students: [s.id], p_circle: v.c || null, p_year: y.id }); toast('اتحفظ ✓', 'ok'); App.refresh(); }
+  });
+}
+function bulkStudents(circles) {
+  const cur = circles.filter(c => c.year_id === REF.curYear);
+  formModal({
+    title: 'إضافة طلاب جماعية', wide: true,
+    intro: '<p class="muted mb">اكتب أو الصق الأسماء — <b>كل طالب في سطر</b>. ممكن تحط بعد الاسم فاصلة ورقم هاتف الأب: <code>عمر خالد محمد, 01001234567</code></p>',
+    fields: [
+      { k: 'section_id', l: 'القسم', t: 'select', o: REF.sections.map(x => ({ v: x.id, t: x.name })), v: REF.sections[0].id, req: true },
+      { k: 'level_id', l: 'المستوى', t: 'select', o: REF.levels.map(x => ({ v: x.id, t: x.name })), v: REF.levels[0].id, req: true },
+      { k: 'circle_id', l: 'الحلقة', t: 'select', o: circleSelectOpts(cur, REF.sections[0].id, REF.levels[0].id), full: true },
+      { k: 'names', l: 'الأسماء', t: 'textarea', req: true, full: true, attrs: 'style="min-height:220px"' }
+    ],
+    onOpen: body => { const sec = body.querySelector('#f_section_id'), lev = body.querySelector('#f_level_id'), cir = body.querySelector('#f_circle_id'); const u = () => cir.innerHTML = optHtml(circleSelectOpts(cur, sec.value, lev.value), ''); sec.onchange = u; lev.onchange = u; },
+    onSubmit: async v => {
+      const lines = v.names.split(/\n+/).map(l => l.trim()).filter(Boolean);
+      if (lines.length > 300) throw new Error('أقصى ٣٠٠ في المرة');
+      const out = [], fails = [];
+      for (const l of lines) {
+        const parts = l.split(/[,،\t]/); const name = parts[0].trim(); const ph = (parts[1] || '').trim();
+        try { const r = await rpc('add_student', { p_name: name, p_section: v.section_id, p_level: v.level_id, p_circle: v.circle_id || null, p_data: { father_phone: ph } }); out.push({ name: r.full_name, login: r.code, password: r.password, extra: levelName(v.level_id), phone: ph }); }
+        catch (e) { fails.push(name + ': ' + e.message); }
+      }
+      App.refresh();
+      modal({
+        title: 'اتضاف ' + ar(out.length) + ' طالب', sticky: true,
+        body: (fails.length ? '<div class="form-err show">ما اتضافش:<br>' + fails.map(esc).join('<br>') + '</div>' : '') + '<p class="muted mt">⚠️ كلمات المرور بتظهر مرة واحدة — اطبعها أو نزّلها دلوقتي.</p>' +
+          tableHtml([{ h: 'الاسم', f: r => esc(r.name) }, { h: 'الكود', f: r => '<b dir="ltr">' + esc(r.login) + '</b>' }, { h: 'كلمة المرور', f: r => '<b dir="ltr">' + esc(r.password) + '</b>' }], out),
+        actions: [{ html: ic('print') + ' طباعة', cls: 'btn-primary', onClick: () => printSlips(out) }, { html: ic('download') + ' Excel', cls: 'btn-outline', onClick: () => downloadCSV('بيانات-دخول-الطلاب.csv', [['الاسم', 'الكود', 'كلمة المرور', 'هاتف الأب']].concat(out.map(r => [r.name, r.login, r.password, r.phone]))) }, { label: 'تم', cls: 'btn-ghost', close: true }]
+      });
+    }
+  });
+}
+
+/* ─────────── أولياء الأمور ─────────── */
+async function pgParents(el) {
+  const st = pickState('par', { q: '' });
+  const [parents, links, students] = await Promise.all([Adm.parents(), Adm.links(), Adm.students()]);
+  const srows = stuRows(students, [], links, parents);
+  const kids = groupBy(links, l => l.parent_id);
+  const sm = {}; srows.forEach(s => sm[s.id] = s);
+  const orphan = srows.filter(s => !s.parent_id && s.status === 'active');
+  el.innerHTML = '<div class="card"><div class="card-head"><div class="filters"><div class="search"><input id="p-q" placeholder="اسم أو كود أو طالب…" value="' + esc(st.q) + '">' + ic('search') + '</div>' +
+    (orphan.length ? badge(ar(orphan.length) + ' طالب من غير ولي أمر', 'bg-gold') : '') + '</div><button class="btn btn-sm btn-primary" id="p-add">' + ic('plus') + ' ولي أمر جديد</button></div><div class="card-body p0" id="p-list"></div></div>' +
+    '<p class="muted">💡 حساب واحد للأسرة كلها (الإخوات على نفس الحساب) • الدخول بالكود (p1001) من زرار «ولي أمر».</p>';
+  function draw() {
+    const list = parents.filter(p => matches(p.full_name + ' ' + p.username + ' ' + (kids[p.id] || []).map(l => sm[l.student_id] ? sm[l.student_id].full_name : '').join(' '), st.q));
+    el.querySelector('#p-list').innerHTML = tableHtml([
+      { h: 'ولي الأمر', f: p => '<b>' + esc(p.full_name) + '</b><div class="muted small" dir="ltr" style="text-align:right">' + esc(loginOf(p)) + '</div>' },
+      { h: 'الهاتف', f: p => '<span dir="ltr">' + esc(p.phone || '—') + '</span>' },
+      { h: 'الأبناء', f: p => (kids[p.id] || []).map(l => { const s = sm[l.student_id]; return s ? '<span class="badge bg-green" style="margin:2px">' + esc(s.full_name.split(' ')[0]) + ' <a href="#" data-un="' + p.id + '|' + s.id + '" title="فك الربط" style="color:var(--red);text-decoration:none">×</a></span>' : ''; }).join('') || '<span class="muted">—</span>' },
+      { h: 'الحالة', f: p => p.is_active ? badge('نشط', 'bg-green') : badge('موقوف', 'bg-red') },
+      { h: '', cls: 'acts', f: p => '<button class="btn btn-xs btn-outline" data-link="' + p.id + '">+ ابن</button> <button class="icon-btn" data-ed="' + p.id + '">' + ic('edit') + '</button><button class="icon-btn" data-pw="' + p.id + '">' + ic('key') + '</button><button class="icon-btn" data-del="' + p.id + '">' + ic('trash') + '</button>' }
+    ], list, { empty: 'مفيش أولياء أمور', emptyIcon: '👨‍👦', rowCls: p => p.is_active ? '' : 'off' });
+  }
+  draw();
+  el.querySelector('#p-q').oninput = debounce(() => { st.q = el.querySelector('#p-q').value; draw(); }, 250);
+  el.querySelector('#p-add').onclick = () => parentForm(null, [], srows);
+  el.querySelector('#p-list').onclick = async e => {
+    const un = e.target.closest('[data-un]');
+    if (un) { e.preventDefault(); const [pid, sid] = un.dataset.un.split('|'); if (!await confirmBox('فك ربط ' + esc(sm[sid].full_name) + ' من الحساب ده؟', 'فك', true)) return; try { await rpc('parent_link', { p_parent: pid, p_student: sid, p_on: false }); toast('اتفك ✓', 'ok'); App.refresh(); } catch (er) { toast(er.message, 'err'); } return; }
+    const b = e.target.closest('button'); if (!b) return;
+    const p = parents.find(x => x.id === (b.dataset.link || b.dataset.ed || b.dataset.pw || b.dataset.del)); if (!p) return;
+    if (b.dataset.link) pickStudents('ربط ابن بـ ' + p.full_name, srows.filter(s => s.status === 'active' && s.parent_id !== p.id), async ids => { for (const id of ids) await rpc('parent_link', { p_parent: p.id, p_student: id, p_on: true }); toast('اتربط ✓', 'ok'); App.refresh(); });
+    if (b.dataset.ed) parentForm(p, [], srows);
+    if (b.dataset.pw) { if (!await confirmBox('كلمة مرور جديدة لـ' + esc(p.full_name) + '؟', 'موافق')) return; try { const r = await rpc('admin_set_password', { p_user: p.id, p_password: null }); showCreds({ name: r.full_name, login: r.username, password: r.password, phone: p.phone }); } catch (er) { toast(er.message, 'err'); } }
+    if (b.dataset.del) { if (!await confirmBox('حذف حساب «' + esc(p.full_name) + '»؟ (الأبناء مش هيتمسحوا)', 'حذف', true)) return; try { await rpc('admin_delete_user', { p_user: p.id, p_force: false }); toast('اتحذف', 'ok'); App.refresh(); } catch (er) { toast(er.message, 'err'); } }
+  };
+}
+function pickStudents(title, list, cb) {
+  const body = document.createElement('div');
+  body.innerHTML = '<div class="search mb"><input class="inp" id="ps-q" placeholder="بحث بالاسم أو الكود…">' + ic('search') + '</div><div id="ps-l" style="max-height:50vh;overflow:auto"></div>';
+  const draw = () => { const qv = body.querySelector('#ps-q').value; const l = list.filter(s => matches(s.full_name + ' ' + s.code, qv)).slice(0, 80); body.querySelector('#ps-l').innerHTML = l.length ? l.map(s => '<label class="chk" style="display:flex;padding:6px 4px;border-bottom:1px solid #eef3ef"><input type="checkbox" value="' + s.id + '"> ' + esc(s.full_name) + ' <small class="muted">' + esc(s.code) + ' • ' + esc(levelName(s.level_id)) + (s.parent ? ' • مربوط بـ ' + esc(s.parent.full_name) : '') + '</small></label>').join('') : emptyHtml('مفيش نتايج', '🔍'); };
+  body.querySelector('#ps-q').oninput = debounce(draw, 200); draw();
+  modal({ title, body, actions: [{ label: 'تم', cls: 'btn-primary', onClick: async () => { const ids = Array.from(body.querySelectorAll('input:checked')).map(x => x.value); if (!ids.length) throw new Error('اختار طالب'); await cb(ids); return true; } }, { label: 'إلغاء', close: true }] });
+}
+function parentForm(p, preKids, srows) {
+  if (p) {
+    return formModal({
+      title: 'تعديل ' + p.full_name, fields: [{ k: 'full_name', l: 'الاسم', v: p.full_name, req: true, full: true }, { k: 'phone', l: 'الهاتف', t: 'tel', v: p.phone }, { k: 'is_active', l: 'الحساب نشط', t: 'check', v: p.is_active }],
+      onSubmit: async v => { await rpc('admin_update_user', { p_user: p.id, p_data: v }); toast('اتحفظ ✓', 'ok'); App.refresh(); }
+    });
+  }
+  const chosen = preKids.map(s => s.id);
+  const first = preKids[0];
+  formModal({
+    title: 'حساب ولي أمر جديد',
+    fields: [
+      { k: 'full_name', l: 'اسم ولي الأمر', v: first ? first.full_name.split(' ').slice(1).join(' ') : '', req: true, full: true, hint: 'مثال: اسم الأب كامل' },
+      { k: 'phone', l: 'الهاتف', t: 'tel', v: first ? first.father_phone : '' },
+      { k: 'kids', l: 'الأبناء', t: 'html', full: true, html: '<div id="pk-list"></div><button class="btn btn-xs btn-outline mt" type="button" id="pk-add">+ اختيار أبناء</button>' }
+    ],
+    onOpen: body => {
+      const draw = () => body.querySelector('#pk-list').innerHTML = chosen.length ? chosen.map(id => { const s = srows.find(x => x.id === id); return '<span class="badge bg-green" style="margin:2px">' + esc(s ? s.full_name : id) + '</span>'; }).join('') : '<span class="muted">لسه ما اخترتش</span>';
+      draw();
+      body.querySelector('#pk-add').onclick = () => pickStudents('اختار الأبناء', srows.filter(s => s.status === 'active' && chosen.indexOf(s.id) < 0), async ids => { ids.forEach(i => chosen.push(i)); draw(); });
+    },
+    onSubmit: async v => {
+      if (!chosen.length) throw new Error('اختار ابن واحد على الأقل');
+      const r = await rpc('admin_create_parent', { p_name: v.full_name, p_phone: v.phone, p_students: chosen });
+      App.refresh(); showCreds({ title: 'اتعمل حساب ولي الأمر ✓', name: r.full_name, login: r.code, password: r.password, phone: v.phone, note: 'الدخول من زرار «ولي أمر» بالكود ده.' });
+    }
+  });
+}
+
+/* ─────────── الطاقم ─────────── */
+const STAFF_TABS = { teacher: 'المعلمين', supervisor: 'المشرفين', employee: 'الموظفين', admin: 'المديرين' };
+async function pgStaff(el) {
+  const st = pickState('stf', { tab: 'teacher', q: '' });
+  const y = yearObj();
+  const [staff, circles] = await Promise.all([Adm.staff(), Adm.circles(y && y.id)]);
+  el.innerHTML = '<div class="tabs">' + Object.keys(STAFF_TABS).map(k => '<button class="tab ' + (k === st.tab ? 'active' : '') + '" data-t="' + k + '">' + STAFF_TABS[k] + ' ' + badge(ar(staff.filter(u => u.role === k).length), 'bg-gray') + '</button>').join('') + '</div>' +
+    '<div class="card"><div class="card-head"><div class="search"><input id="t-q" placeholder="بحث…" value="' + esc(st.q) + '">' + ic('search') + '</div><button class="btn btn-sm btn-primary" id="t-add">' + ic('plus') + ' إضافة ' + ROLE_AR[st.tab] + '</button></div><div class="card-body p0" id="t-list"></div></div>';
+  const draw = () => { const list = staff.filter(u => u.role === st.tab && matches(u.full_name + ' ' + u.username, st.q)); el.querySelector('#t-list').innerHTML =
+    tableHtml([
+      { h: 'الاسم', f: u => '<b>' + esc(u.full_name) + '</b>' + (u.job_title ? '<div class="muted small">' + esc(u.job_title) + '</div>' : '') },
+      { h: 'اسم الدخول', f: u => '<span dir="ltr">' + esc(loginOf(u)) + '</span>' },
+      { h: 'الهاتف', f: u => '<span dir="ltr">' + esc(u.phone || '—') + '</span>' },
+      { h: st.tab === 'supervisor' ? 'النطاق' : 'القسم', f: u => st.tab === 'supervisor' ? (u.scope_sections || []).map(secBadge).join(' ') + ((u.scope_levels || []).length ? '<div class="muted small">' + u.scope_levels.map(levelName).map(esc).join('، ') + '</div>' : '') : (u.section_id ? secBadge(u.section_id) : '—') },
+      st.tab === 'teacher' ? { h: 'الحلقات', f: u => circles.filter(c => c.teacher_id === u.id).map(c => esc(c.name)).join('، ') || '<span class="muted">—</span>' } : { h: 'تواصل', f: u => u.contactable ? badge('ظاهر للطلاب وأولياء الأمور', 'bg-blue') : '' },
+      { h: 'الحالة', f: u => u.is_active ? badge('نشط', 'bg-green') : badge('موقوف', 'bg-red') },
+      { h: '', cls: 'acts', f: u => '<button class="icon-btn" data-ed="' + u.id + '">' + ic('edit') + '</button>' + (u.role !== 'admin' ? '<button class="icon-btn" data-pw="' + u.id + '">' + ic('key') + '</button>' : '') + (u.id !== ME.id ? '<button class="icon-btn" data-del="' + u.id + '">' + ic('trash') + '</button>' : '') }
+    ], list, { empty: 'مفيش ' + STAFF_TABS[st.tab], emptyIcon: '👤', rowCls: u => u.is_active ? '' : 'off' }); };
+  draw();
+  el.querySelectorAll('.tab').forEach(t => t.onclick = () => { st.tab = t.dataset.t; App.refresh(); });
+  el.querySelector('#t-q').oninput = debounce(() => { st.q = el.querySelector('#t-q').value; draw(); }, 250);
+  el.querySelector('#t-add').onclick = () => staffForm(null, st.tab);
+  el.onclick = async e => {
+    const b = e.target.closest('button'); if (!b) return;
+    const u = staff.find(x => x.id === (b.dataset.ed || b.dataset.pw || b.dataset.del)); if (!u) return;
+    if (b.dataset.ed) staffForm(u, u.role);
+    if (b.dataset.pw) { if (!await confirmBox('كلمة مرور جديدة لـ' + esc(u.full_name) + '؟', 'موافق')) return; try { const r = await rpc('admin_set_password', { p_user: u.id, p_password: null }); showCreds({ name: r.full_name, login: r.username, password: r.password, phone: u.phone }); } catch (er) { toast(er.message, 'err'); } }
+    if (b.dataset.del) { if (!await confirmBox('حذف حساب «' + esc(u.full_name) + '» نهائياً؟<br><small>الأفضل «إيقاف» من التعديل لو ليه تاريخ في الأكاديمية.</small>', 'حذف', true)) return; try { await rpc('admin_delete_user', { p_user: u.id, p_force: false }); toast('اتحذف', 'ok'); App.refresh(); } catch (er) { toast(er.message, 'err'); } }
+  };
+}
+function staffForm(u, role) {
+  const secs = REF.sections.map(s => ({ v: s.id, t: s.name }));
+  const f = [{ k: 'full_name', l: 'الاسم', v: u && u.full_name, req: true, full: true }];
+  if (!u) f.push({ k: 'username', l: 'اسم الدخول (اختياري)', ph: 'تلقائي من الاسم', hint: 'إنجليزي — هيتكتب قبله m-' });
+  f.push({ k: 'phone', l: 'الهاتف', t: 'tel', v: u && u.phone });
+  if (role === 'teacher' || role === 'employee') f.push({ k: 'section_id', l: 'القسم', t: 'select', o: (role === 'employee' ? [{ v: '', t: '— الكل —' }] : []).concat(secs), v: u ? u.section_id || '' : (role === 'teacher' ? secs[0].v : ''), req: role === 'teacher' });
+  if (role === 'supervisor') { f.push({ k: 'scope_sections', l: 'الأقسام اللي بيشرف عليها', t: 'multi', o: secs, v: u ? u.scope_sections : [], req: true, full: true }); f.push({ k: 'scope_levels', l: 'المستويات (فاضي = كل المستويات)', t: 'multi', o: REF.levels.map(l => ({ v: l.id, t: l.name })), v: u ? u.scope_levels || [] : [], full: true }); }
+  if (role !== 'teacher' && role !== 'supervisor') f.push({ k: 'gender', l: 'النوع', t: 'select', o: [{ v: '', t: '— غير محدد —' }, { v: 'male', t: 'ذكر' }, { v: 'female', t: 'أنثى' }], v: u ? u.gender || '' : '' });
+  f.push({ k: 'job_title', l: 'الوظيفة / الوصف', v: u && u.job_title, ph: role === 'teacher' ? 'مثال: معلم الفقه' : '' });
+  f.push({ k: 'contactable', l: 'يظهر للطلاب وأولياء الأمور في الرسائل', t: 'check', v: u ? u.contactable : role === 'admin', full: true });
+  if (u) f.push({ k: 'is_active', l: 'الحساب نشط', t: 'check', v: u.is_active });
+  formModal({
+    title: u ? 'تعديل ' + u.full_name : 'إضافة ' + ROLE_AR[role], fields: f,
+    onSubmit: async v => {
+      if (u) {
+        const data = {};
+        Object.keys(v).forEach(k => { const a = v[k], b = u[k]; const same = Array.isArray(a) ? JSON.stringify(a.slice().sort()) === JSON.stringify((b || []).slice().sort()) : String(a == null ? '' : a) === String(b == null ? '' : b); if (!same) data[k] = a; });
+        if (!Object.keys(data).length) return true;
+        await rpc('admin_update_user', { p_user: u.id, p_data: data }); toast('اتحفظ ✓', 'ok'); App.refresh();
+      } else {
+        const r = await rpc('admin_create_staff', { p_role: role, p_name: v.full_name, p_phone: v.phone || null, p_gender: v.gender || null, p_section: v.section_id || null, p_scope_sections: v.scope_sections || null, p_scope_levels: v.scope_levels && v.scope_levels.length ? v.scope_levels : null, p_job: v.job_title || null, p_password: null, p_username: v.username || null });
+        if (v.contactable) await rpc('admin_update_user', { p_user: r.id, p_data: { contactable: true } });
+        App.refresh(); showCreds({ title: 'اتضاف ✓', name: r.full_name, login: r.username, password: r.password, phone: v.phone, note: 'الدخول من زرار «' + (role === 'employee' ? 'الموظفون' : ROLE_AR[role]) + '». يقدر يغيّر كلمة المرور من الإعدادات.' });
+      }
+    }
+  });
+}
+
+/* ─────────── نتائج الاختبارات ─────────── */
+async function pgResults(el) {
+  if (needYear(el)) return;
+  const y = yearObj();
+  const [exams, circles, enr] = await Promise.all([yearExams(y.id), Adm.circles(y.id), Adm.enroll(y.id)]);
+  if (!exams.length) { el.innerHTML = '<div class="card">' + emptyHtml('مفيش اختبارات في ' + y.name + ' — أضفها من «الأعوام الدراسية»', '📝') + '</div>'; return; }
+  const grades = await selectAll(() => db.from('exam_grades').select('exam_id,student_id,subject_id,grade,max_grade,absent').in('exam_id', exams.map(x => x.id)).order('id'));
+  const em = {}; enr.forEach(e => em[e.student_id] = e);
+  const expected = enr.filter(e => e.status !== 'withdrawn').reduce((s, e) => s + levelSubjects(e.level_id).length, 0);
+  el.innerHTML = '<div class="card"><div class="card-head"><h3>' + ic('chart') + ' اختبارات ' + esc(y.name) + '</h3></div><div class="card-body p0">' +
+    tableHtml([
+      { h: 'الاختبار', f: x => '<b>' + esc(x.name) + '</b><div class="muted small">' + esc(fmtDate(x.exam_date)) + '</div>' },
+      { h: 'الدرجات المتسجّلة', f: x => { const n = grades.filter(g => g.exam_id === x.id).length; const p = pct(n, expected); return ar(n) + ' من ' + ar(expected) + (p != null ? '<div class="bar" style="width:120px"><i style="width:' + Math.min(100, p) + '%"></i></div>' : ''); } },
+      { h: 'متوسط الأكاديمية', cls: 'num', f: x => { const g = grades.filter(r => r.exam_id === x.id); const got = g.reduce((s, r) => s + (r.absent ? 0 : Number(r.grade || 0)), 0), mx = g.reduce((s, r) => s + Number(r.max_grade), 0); const p = pct(got, mx); return p == null ? '—' : fmtNum(p) + '٪'; } },
+      { h: 'النتيجة', f: x => x.results_published ? badge('منشورة للطلاب وأولياء الأمور', 'bg-green') : x.exam_date > today() ? badge('لسه ما جاش', 'bg-blue') : badge('مش منشورة', 'bg-gold') },
+      { h: '', cls: 'acts', f: x => '<button class="btn btn-xs btn-outline" data-v="' + x.id + '">' + ic('chart') + ' النتائج</button> ' + (x.results_published ? '<button class="btn btn-xs btn-ghost" data-un="' + x.id + '">إلغاء النشر</button>' : x.exam_date <= today() ? '<button class="btn btn-xs btn-primary" data-pub="' + x.id + '">نشر النتيجة</button>' : '') }
+    ], exams) + '</div></div><p class="muted">💡 نشر النتيجة = الطلاب وأولياء الأمور يشوفوا الدرجات ويوصلهم إشعار • بعد النشر المعلم مايقدرش يعدّل (المدير بس).</p>';
+  el.onclick = async e => {
+    const b = e.target.closest('button'); if (!b) return;
+    const x = exams.find(z => z.id === (b.dataset.v || b.dataset.pub || b.dataset.un)); if (!x) return;
+    if (b.dataset.pub) { const n = grades.filter(g => g.exam_id === x.id).length; if (!await confirmBox('نشر نتيجة «' + esc(x.name) + '»؟<br>متسجّل ' + ar(n) + ' من ' + ar(expected) + ' درجة.', 'نشر')) return; try { await rpc('exam_publish', { p_exam: x.id, p_on: true }); toast('اتنشرت ✓', 'ok'); App.refresh(); } catch (er) { toast(er.message, 'err'); } }
+    if (b.dataset.un) { if (!await confirmBox('إلغاء نشر النتيجة؟ (الطلاب مش هيشوفوها)', 'إلغاء النشر', true)) return; try { await rpc('exam_publish', { p_exam: x.id, p_on: false }); toast('اتلغى النشر', 'ok'); App.refresh(); } catch (er) { toast(er.message, 'err'); } }
+    if (b.dataset.v) examResults(x, grades.filter(g => g.exam_id === x.id), circles, em);
+  };
+}
+async function examResults(x, grades, circles, em) {
+  const students = await Adm.students(); const sm = {}; students.forEach(s => sm[s.id] = s);
+  const by = groupBy(grades, g => g.student_id);
+  const res = Object.keys(by).map(sid => { const g = by[sid]; const got = g.reduce((s, r) => s + (r.absent ? 0 : Number(r.grade || 0)), 0), mx = g.reduce((s, r) => s + Number(r.max_grade), 0); const e = em[sid] || {}; return { sid, name: sm[sid] && sm[sid].users ? sm[sid].users.full_name : '—', level_id: e.level_id, circle_id: e.circle_id, section_id: sm[sid] && sm[sid].section_id, got, mx, p: pct(got, mx) }; });
+  const cm = {}; circles.forEach(c => cm[c.id] = c);
+  const pass = Number(yearObj().pass_percent) || 50;
+  const body = '<div class="tabs" id="xr-t">' + REF.levels.map((l, i) => '<button class="tab ' + (i ? '' : 'active') + '" data-l="' + l.id + '">' + esc(l.name) + ' ' + badge(ar(res.filter(r => r.level_id === l.id).length), 'bg-gray') + '</button>').join('') + '</div><div id="xr-b"></div>';
+  const m = modal({ title: 'نتائج ' + x.name, body, wide: 'x', actions: [{ html: ic('download') + ' Excel', cls: 'btn-outline', onClick: () => downloadCSV('نتائج ' + x.name + '.csv', [['الطالب', 'المستوى', 'القسم', 'الحلقة', 'المجموع', 'العظمى', 'النسبة']].concat(res.map(r => [r.name, levelName(r.level_id), secName(r.section_id), r.circle_id && cm[r.circle_id] ? cm[r.circle_id].name : '', r.got, r.mx, r.p]))) }, { label: 'إغلاق', close: true }] });
+  const draw = lid => {
+    const list = res.filter(r => r.level_id === lid).sort((a, b) => (b.p || 0) - (a.p || 0));
+    const pc = list.filter(r => r.p >= pass).length;
+    m.body.querySelector('#xr-b').innerHTML = '<div class="row mb">' + badge('ناجح: ' + ar(pc), 'bg-green') + badge('أقل من ' + ar(pass) + '٪: ' + ar(list.length - pc), 'bg-red') + '</div>' +
+      tableHtml([{ h: '#', cls: 'num', f: (r, i) => ar(i + 1) }, { h: 'الطالب', f: r => '<a href="#" data-c="' + r.sid + '">' + esc(r.name) + '</a>' }, { h: 'القسم', f: r => secBadge(r.section_id) }, { h: 'الحلقة', f: r => esc(r.circle_id && cm[r.circle_id] ? cm[r.circle_id].name : '—') },
+        { h: 'المجموع', cls: 'num', f: r => fmtNum(r.got, 2) + ' / ' + ar(r.mx) }, { h: 'النسبة', cls: 'num', f: r => badge(fmtNum(r.p) + '٪', r.p >= pass ? 'bg-green' : 'bg-red') }], list, { empty: 'مفيش درجات للمستوى ده' });
+  };
+  m.body.querySelectorAll('#xr-t .tab').forEach(t => t.onclick = () => { m.body.querySelectorAll('#xr-t .tab').forEach(z => z.classList.remove('active')); t.classList.add('active'); draw(t.dataset.l); });
+  m.body.onclick = e => { const c = e.target.closest('[data-c]'); if (c) { e.preventDefault(); Mod.studentCard(c.dataset.c); } };
+  draw(REF.levels[0].id);
+}
+
+/* ─────────── الانتقال السنوي ─────────── */
+const DEC_AR = { promote: 'ينتقل', repeat: 'يعيد', graduate: 'يتخرّج', withdraw: 'منسحب', review: 'يحتاج مراجعة', reset: 'إلغاء القرار' };
+const DEC_CLS = { promote: 'bg-green', repeat: 'bg-gold', graduate: 'bg-purple', withdraw: 'bg-gray', review: 'bg-red' };
+async function pgPromotion(el) {
+  const years = REF.years.slice().sort((a, b) => a.start_date < b.start_date ? -1 : 1);
+  const st = pickState('prm', { from: '', to: '', sec: '', lev: '' });
+  if (years.length < 1) { el.innerHTML = '<div class="card">' + emptyHtml('أضف العام الدراسي الأول', '📅') + '</div>'; return; }
+  const cur = REF.curYear;
+  if (!years.some(y => y.id === st.from)) { const i = Math.max(0, years.findIndex(y => y.id === cur)); st.from = (years[i + 1] ? years[i] : (years[i - 1] || years[i])).id; }
+  const fi = years.findIndex(y => y.id === st.from);
+  if (!years.some(y => y.id === st.to) || st.to === st.from) st.to = years[fi + 1] ? years[fi + 1].id : '';
+  el.innerHTML = '<div class="card"><div class="card-body"><p>كل سنة في نص أكتوبر: الطلاب اللي خلّصوا المستوى بينتقلوا للي بعده. <b>النظام بيقترح</b> (النجاح في كل مادة بنسبة العام + نسبة الحضور) و<b>إنت بتعتمد</b> أو تغيّر.</p>' +
+    '<div class="row mt"><label>من عام <select id="pr-f" class="inp" style="width:auto">' + optHtml(years.map(y => ({ v: y.id, t: y.name })), st.from) + '</select></label>' +
+    '<label>إلى عام <select id="pr-t" class="inp" style="width:auto">' + optHtml([{ v: '', t: '— اختار —' }].concat(years.filter(y => y.start_date > yearObj(st.from).start_date).map(y => ({ v: y.id, t: y.name }))), st.to) + '</select></label>' +
+    (st.to ? '' : '<a class="btn btn-sm btn-outline" href="#years">+ أضف العام الجديد الأول</a>') + '</div></div></div><div id="pr-b">' + loadingHtml() + '</div>';
+  el.querySelector('#pr-f').onchange = e => { st.from = e.target.value; st.to = ''; App.refresh(); };
+  el.querySelector('#pr-t').onchange = e => { st.to = e.target.value; App.refresh(); };
+  const rows = await rpc('promotion_preview', { p_year: st.from });
+  const yf = yearObj(st.from);
+  const dec = {}; rows.forEach(r => dec[r.student_id] = r.enr_status === 'studying' ? (r.suggestion === 'review' ? 'repeat' : r.suggestion) : '');
+  const b = el.querySelector('#pr-b');
+  const done = rows.filter(r => r.enr_status !== 'studying').length;
+  b.innerHTML = '<div class="card"><div class="card-head"><div class="filters"><select id="pr-sec">' + optHtml([{ v: '', t: 'كل الأقسام' }].concat(REF.sections.map(s => ({ v: s.id, t: s.name }))), st.sec) + '</select><select id="pr-lev">' + optHtml([{ v: '', t: 'كل المستويات' }].concat(REF.levels.map(l => ({ v: l.id, t: l.name }))), st.lev) + '</select>' +
+    badge('النجاح ' + ar(yf.pass_percent) + '٪' + (Number(yf.min_attendance) ? ' • الحضور ' + ar(yf.min_attendance) + '٪' : ''), 'bg-blue') + (done ? badge('اتقرر: ' + ar(done) + ' من ' + ar(rows.length), 'bg-green') : '') + '</div>' +
+    '<button class="btn btn-primary" id="pr-go"' + (st.to ? '' : ' disabled') + '>' + ic('check') + ' اعتماد القرارات</button></div><div class="card-body p0" id="pr-l"></div></div>';
+  function draw() {
+    const list = rows.filter(r => (!st.sec || r.section_id === st.sec) && (!st.lev || r.level_id === st.lev));
+    b.querySelector('#pr-l').innerHTML = tableHtml([
+      { h: 'الطالب', f: r => '<a href="#" data-c="' + r.student_id + '">' + esc(r.full_name) + '</a><div class="muted small">' + esc(r.code) + '</div>' },
+      { h: 'المستوى', f: r => esc(levelName(r.level_id)) + '<div>' + secBadge(r.section_id) + '</div>' },
+      { h: 'المواد', f: r => (r.subjects || []).map(s => '<span class="badge ' + (s.avg == null ? 'bg-gray' : s.avg >= yf.pass_percent ? 'bg-green' : 'bg-red') + '" style="margin:1px">' + esc(s.name) + ' ' + (s.avg == null ? '—' : fmtNum(s.avg) + '٪') + '</span>').join('') || '<span class="muted">مفيش مواد</span>' },
+      { h: 'الحضور', cls: 'num', f: r => r.att_pct == null ? '—' : fmtNum(r.att_pct) + '٪' },
+      { h: 'اقتراح النظام', f: r => badge(DEC_AR[r.suggestion], DEC_CLS[r.suggestion]) },
+      { h: 'القرار', f: r => r.enr_status !== 'studying' ? badge('اتقرر: ' + ENR_AR[r.enr_status], ENR_CLS[r.enr_status]) + ' <select data-d="' + r.student_id + '" style="font-size:.78rem"><option value="">—</option><option value="reset"' + (dec[r.student_id] === 'reset' ? ' selected' : '') + '>إلغاء القرار</option></select>' :
+        '<select data-d="' + r.student_id + '">' + optHtml([{ v: '', t: '— لسه —' }].concat(['promote', 'repeat', 'graduate', 'withdraw'].map(k => ({ v: k, t: DEC_AR[k] }))), dec[r.student_id]) + '</select>' }
+    ], list, { empty: 'مفيش طلاب مسجّلين في العام ده' });
+  }
+  draw();
+  b.querySelector('#pr-sec').onchange = e => { st.sec = e.target.value; draw(); };
+  b.querySelector('#pr-lev').onchange = e => { st.lev = e.target.value; draw(); };
+  b.onchange = e => { if (e.target.dataset.d) dec[e.target.dataset.d] = e.target.value; };
+  b.onclick = e => { const c = e.target.closest('[data-c]'); if (c) { e.preventDefault(); Mod.studentCard(c.dataset.c); } };
+  b.querySelector('#pr-go').onclick = async () => {
+    const list = rows.filter(r => (!st.sec || r.section_id === st.sec) && (!st.lev || r.level_id === st.lev)).filter(r => dec[r.student_id]).map(r => ({ student_id: r.student_id, decision: dec[r.student_id] }));
+    if (!list.length) return toast('مفيش قرارات جديدة', 'err');
+    const c = {}; list.forEach(d => c[d.decision] = (c[d.decision] || 0) + 1);
+    if (!await confirmBox('اعتماد ' + ar(list.length) + ' قرار من ' + esc(yf.name) + ' إلى ' + esc(yearObj(st.to).name) + ':<br>' + Object.keys(c).map(k => '• ' + DEC_AR[k] + ': ' + ar(c[k])).join('<br>') + '<br><br>اللي هينتقلوا أو يعيدوا هيتسجّلوا في العام الجديد <b>من غير حلقة</b> — وزّعهم بعدها.', 'اعتماد')) return;
+    try { const r = await rpc('promotion_apply', { p_from_year: st.from, p_to_year: st.to, p_decisions: list }); toast('✓ انتقل ' + ar(r.promoted) + ' • يعيد ' + ar(r.repeated) + ' • تخرّج ' + ar(r.graduated), 'ok'); App.refresh(); }
+    catch (er) { toast(er.message, 'err'); }
+  };
+}
+
+/* ─────────── الإعدادات ─────────── */
+function pgSettings(el) {
+  Mod.settings(el, async box => {
+    const s = REF.settings;
+    box.innerHTML = '<div class="card"><div class="card-head"><h3>' + ic('mail') + ' الرسائل</h3></div><div class="card-body">' +
+      '<label class="chk mb" style="display:flex"><input type="checkbox" id="s-pt"' + (s.msg_parent_teacher !== false ? ' checked' : '') + '> أولياء الأمور يراسلوا معلمين أولادهم</label>' +
+      '<label class="chk mb" style="display:flex"><input type="checkbox" id="s-st"' + (s.msg_student_teacher !== false ? ' checked' : '') + '> الطلاب يراسلوا معلميهم</label>' +
+      '<p class="muted small">الطاقم اللي عليه علامة «يظهر للطلاب وأولياء الأمور» (من صفحة الطاقم) بيظهر لهم دايماً.</p>' +
+      '<button class="btn btn-primary btn-sm mt" id="s-save">' + ic('check') + ' حفظ</button></div></div>';
+    box.querySelector('#s-save').onclick = async () => {
+      try {
+        const r = await q(db.from('app_settings').upsert([{ k: 'msg_parent_teacher', v: box.querySelector('#s-pt').checked }, { k: 'msg_student_teacher', v: box.querySelector('#s-st').checked }], { onConflict: 'k' }).select('k'));
+        if (r.length !== 2) throw new Error('ما اتحفظش'); await loadRef(); toast('اتحفظ ✓', 'ok');
+      } catch (e) { toast(e.message, 'err'); }
+    };
+  });
+}
+
+/* ─────────── التشغيل ─────────── */
+boot(['admin'], () => {
+  const allCircles = () => Adm.circles(viewYear());
+  App.init({
+    subtitle: 'لوحة المدير', home: 'home', yearSelect: true,
+    linkMap: { messages: 'messages', announcements: 'announcements', assignments: 'assignments', exams: 'results', attendance: 'attendance' },
+    onUnread: async () => App.badge('messages', await unreadMessages()),
+    nav: [
+      { id: 'home', icon: 'home', label: 'الرئيسية' },
+      { group: 'الإعداد' },
+      { id: 'years', icon: 'calendar', label: 'الأعوام والاختبارات' },
+      { id: 'levels', icon: 'layers', label: 'المستويات والمواد' },
+      { id: 'books', icon: 'book', label: 'الكتب' },
+      { id: 'circles', icon: 'grad', label: 'الحلقات' },
+      { group: 'الأشخاص' },
+      { id: 'students', icon: 'users', label: 'الطلاب' },
+      { id: 'distribute', icon: 'move', label: 'توزيع الطلاب' },
+      { id: 'parents', icon: 'family', label: 'أولياء الأمور' },
+      { id: 'staff', icon: 'user', label: 'الطاقم' },
+      { group: 'التعليم' },
+      { id: 'attendance', icon: 'checksq', label: 'الحضور' },
+      { id: 'lessons', icon: 'clipboard', label: 'سجل الدروس' },
+      { id: 'grades', icon: 'edit', label: 'الدرجات' },
+      { id: 'results', icon: 'chart', label: 'نتائج الاختبارات' },
+      { id: 'assignments', icon: 'quiz', label: 'الواجبات والاختبارات الإلكترونية' },
+      { id: 'promotion', icon: 'star', label: 'الانتقال السنوي' },
+      { group: 'التواصل' },
+      { id: 'announcements', icon: 'megaphone', label: 'الإعلانات' },
+      { id: 'messages', icon: 'mail', label: 'الرسائل' },
+      { id: 'notifications', icon: 'bell', label: 'الإشعارات' },
+      { id: 'settings', icon: 'settings', label: 'الإعدادات' }
+    ],
+    pages: {
+      home: { title: 'الرئيسية', render: pgHome },
+      years: { title: 'الأعوام الدراسية والاختبارات', render: pgYears },
+      levels: { title: 'المستويات والمواد', render: pgLevels },
+      books: { title: 'الكتب', render: el => Mod.books(el, true) },
+      circles: { title: 'الحلقات', render: pgCircles },
+      students: { title: 'الطلاب', render: pgStudents },
+      distribute: { title: 'توزيع الطلاب على الحلقات', render: pgDistribute },
+      parents: { title: 'أولياء الأمور', render: pgParents },
+      staff: { title: 'الطاقم', render: pgStaff },
+      attendance: { title: 'الحضور', render: async el => { if (needYear(el)) return; await Mod.attendance(el, await allCircles()); } },
+      lessons: { title: 'سجل الدروس', render: async el => { if (needYear(el)) return; await Mod.lessons(el, await allCircles()); } },
+      grades: { title: 'الدرجات', render: async el => { if (needYear(el)) return; await Mod.grades(el, await allCircles()); } },
+      results: { title: 'نتائج الاختبارات', render: pgResults },
+      assignments: { title: 'الواجبات والاختبارات الإلكترونية', render: async el => { if (needYear(el)) return; await Mod.assignments(el, await allCircles()); } },
+      promotion: { title: 'الانتقال السنوي', render: pgPromotion },
+      announcements: { title: 'الإعلانات', render: async el => { await Mod.announcements(el, { canPost: true, circles: await allCircles() }); } },
+      messages: { title: 'الرسائل', render: Mod.messages },
+      notifications: { title: 'الإشعارات', render: Mod.notifications },
+      settings: { title: 'الإعدادات', render: pgSettings }
+    }
+  });
+});
+</script>
+</body>
+</html>

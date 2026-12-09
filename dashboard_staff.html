@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#0f2318">
+<link rel="icon" type="image/png" href="logo.png">
+<title>لوحة الموظفين — أكاديمية التوحيد العلمية</title>
+<link href="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=Tajawal:wght@300;400;500;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div class="loading" style="margin-top:30vh"><div class="spin"></div>جاري التحميل…</div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.3/dist/umd/supabase.js"></script>
+<script src="config.js"></script>
+<script src="core.js"></script>
+<script src="modules.js"></script>
+<script>
+'use strict';
+/* لوحة الموظفين — نسخة مبدئية: الرسائل والإشعارات والإعدادات شغالين • باقي اللوحة في الدفعة الجاية */
+function pgHome(el) {
+  el.innerHTML = '<div class="card"><div class="card-body" style="text-align:center;padding:40px 20px"><div style="font-size:3rem">🚧</div>' +
+    '<h2 class="amiri" style="color:var(--forest)">أهلاً، ' + esc(ME.full_name) + '</h2><p class="mt">لوحة الموظفين (بيانات الطلاب وأولياء الأمور) قيد الإنشاء — هتتفعّل قريب إن شاء الله.</p>' +
+    '<p class="muted mt">لحد ما تجهز تقدر تستخدم الرسائل والإشعارات وتغيّر كلمة المرور.</p>' +
+    '<div class="row mt" style="justify-content:center"><a class="btn btn-primary" href="#messages">الرسائل</a><a class="btn btn-outline" href="#settings">الإعدادات</a></div></div></div>';
+}
+boot(['employee'], () => {
+  App.init({
+    subtitle: 'لوحة الموظفين', home: 'home',
+    linkMap: { messages: 'messages' },
+    onUnread: async () => App.badge('messages', await unreadMessages()),
+    nav: [
+      { id: 'home', icon: 'home', label: 'الرئيسية' },
+      { id: 'messages', icon: 'mail', label: 'الرسائل' },
+      { id: 'notifications', icon: 'bell', label: 'الإشعارات' },
+      { id: 'settings', icon: 'settings', label: 'الإعدادات' }
+    ],
+    pages: {
+      home: { title: 'الرئيسية', render: pgHome },
+      messages: { title: 'الرسائل', render: Mod.messages },
+      notifications: { title: 'الإشعارات', render: Mod.notifications },
+      settings: { title: 'الإعدادات', render: el => Mod.settings(el) }
+    }
+  });
+});
+</script>
+</body>
+</html>

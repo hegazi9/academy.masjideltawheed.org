@@ -1,0 +1,888 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#0f2318" />
+    <link rel="icon" type="image/png" href="logo.png" />
+    <link rel="apple-touch-icon" href="logo.png" />
+    <title>أكاديمية التوحيد العلمية — تسجيل الدخول</title>
+    <link
+      href="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=Tajawal:wght@300;400;500;700;800&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      * {
+        margin: 0;
+        padding: 0;
+        box-sizing: border-box;
+      }
+      :root {
+        --forest: #1b3a28;
+        --emerald: #2d6a4f;
+        --jade: #40916c;
+        --mint: #74c69d;
+        --gold: #d4a017;
+        --cream: #fefcf5;
+        --err: #c0392b;
+        --ink: #0f1f14;
+      }
+      body {
+        font-family: "Tajawal", sans-serif;
+        min-height: 100vh;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 30px 20px;
+        background:
+          radial-gradient(
+            ellipse 80% 60% at 20% 50%,
+            rgba(64, 145, 108, 0.15) 0%,
+            transparent 60%
+          ),
+          radial-gradient(
+            ellipse 60% 80% at 85% 20%,
+            rgba(212, 160, 23, 0.08) 0%,
+            transparent 50%
+          ),
+          linear-gradient(160deg, #0f1f14 0%, #1b3a28 40%, #162d1e 100%);
+      }
+      body::before {
+        content: "";
+        position: fixed;
+        inset: 0;
+        z-index: 0;
+        opacity: 0.04;
+        pointer-events: none;
+        background-size: 28px 28px;
+        background-image:
+          repeating-linear-gradient(
+            45deg,
+            #fff 0,
+            #fff 1px,
+            transparent 0,
+            transparent 50%
+          ),
+          repeating-linear-gradient(
+            -45deg,
+            #fff 0,
+            #fff 1px,
+            transparent 0,
+            transparent 50%
+          );
+      }
+      .login-box {
+        position: relative;
+        z-index: 1;
+        background: var(--cream);
+        border-radius: 24px;
+        padding: 36px 40px 40px;
+        width: 100%;
+        max-width: 470px;
+        box-shadow:
+          0 32px 80px rgba(0, 0, 0, 0.5),
+          0 0 0 1px rgba(212, 160, 23, 0.15);
+        animation: riseIn 0.6s cubic-bezier(0.22, 1, 0.36, 1) both;
+      }
+      @keyframes riseIn {
+        from {
+          opacity: 0;
+          transform: translateY(30px) scale(0.97);
+        }
+        to {
+          opacity: 1;
+          transform: none;
+        }
+      }
+      .header {
+        display: flex;
+        align-items: center;
+        gap: 16px;
+        margin-bottom: 26px;
+        padding-bottom: 20px;
+        border-bottom: 1.5px solid #e0e8e2;
+      }
+      .header img {
+        width: 74px;
+        height: 74px;
+        border-radius: 50%;
+        object-fit: cover;
+        flex-shrink: 0;
+        border: 2px solid rgba(212, 160, 23, 0.3);
+        box-shadow: 0 4px 16px rgba(0, 0, 0, 0.15);
+      }
+      .school-name {
+        font-family: "Amiri", serif;
+        font-size: 1.3rem;
+        font-weight: 700;
+        color: var(--forest);
+        line-height: 1.3;
+      }
+      .school-slogan {
+        font-size: 0.8rem;
+        color: var(--gold);
+        font-weight: 700;
+      }
+      .school-sub {
+        font-size: 0.72rem;
+        color: #8a9e94;
+      }
+      .welcome-title {
+        font-size: 1.45rem;
+        font-weight: 800;
+        color: var(--forest);
+        margin-bottom: 4px;
+      }
+      .welcome-sub {
+        font-size: 0.85rem;
+        color: #7a8a7e;
+        margin-bottom: 20px;
+      }
+      .role-grid {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 8px;
+        margin-bottom: 22px;
+      }
+      .role-btn {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 6px;
+        padding: 12px 6px;
+        border-radius: 12px;
+        border: 2px solid #dde8e2;
+        background: #fff;
+        cursor: pointer;
+        transition: all 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
+        font-family: inherit;
+      }
+      .role-btn:hover {
+        border-color: var(--jade);
+        transform: translateY(-2px);
+        box-shadow: 0 4px 12px rgba(64, 145, 108, 0.12);
+      }
+      .role-btn.selected {
+        border-color: var(--emerald);
+        background: linear-gradient(135deg, #eaf4ee, #f0faf4);
+        box-shadow: 0 4px 14px rgba(45, 106, 79, 0.18);
+        transform: translateY(-2px);
+      }
+      .role-btn svg {
+        display: block;
+        stroke: #2d6a4f;
+      }
+      .role-btn .r-name {
+        font-size: 0.8rem;
+        font-weight: 700;
+        color: #4a6358;
+        white-space: nowrap;
+      }
+      .role-btn.selected .r-name {
+        color: var(--emerald);
+      }
+      .field-group {
+        margin-bottom: 16px;
+      }
+      label {
+        display: block;
+        font-size: 0.82rem;
+        font-weight: 700;
+        color: var(--forest);
+        margin-bottom: 6px;
+      }
+      .input-wrap {
+        position: relative;
+      }
+      .input-icon {
+        position: absolute;
+        right: 13px;
+        top: 50%;
+        transform: translateY(-50%);
+        font-size: 0.95rem;
+        color: #9ab0a4;
+        pointer-events: none;
+      }
+      input[type="text"],
+      input[type="password"] {
+        width: 100%;
+        padding: 11px 40px 11px 13px;
+        border: 2px solid #dde8e2;
+        border-radius: 11px;
+        font-family: inherit;
+        font-size: 0.92rem;
+        background: #f8faf8;
+        color: var(--ink);
+        outline: none;
+        transition:
+          border-color 0.2s,
+          box-shadow 0.2s;
+        direction: ltr;
+        text-align: right;
+      }
+      input:focus {
+        border-color: var(--jade);
+        box-shadow: 0 0 0 3px rgba(64, 145, 108, 0.1);
+        background: #fff;
+      }
+      input.error-input {
+        border-color: var(--err);
+      }
+      .toggle-pass {
+        position: absolute;
+        left: 12px;
+        top: 50%;
+        transform: translateY(-50%);
+        background: none;
+        border: none;
+        cursor: pointer;
+        font-size: 0.95rem;
+        color: #9ab0a4;
+      }
+      .error-msg {
+        font-size: 0.76rem;
+        color: var(--err);
+        margin-top: 4px;
+        display: none;
+      }
+      .error-msg.show {
+        display: block;
+      }
+      .field-hint {
+        font-size: 0.74rem;
+        color: #7a8a7e;
+        margin-top: 5px;
+        display: none;
+      }
+      .field-hint.show {
+        display: block;
+      }
+      .submit-btn {
+        width: 100%;
+        padding: 13px;
+        background: linear-gradient(135deg, var(--emerald), var(--jade));
+        color: #fff;
+        border: none;
+        border-radius: 11px;
+        font-family: inherit;
+        font-size: 1rem;
+        font-weight: 700;
+        cursor: pointer;
+        transition: all 0.2s;
+        box-shadow: 0 4px 16px rgba(45, 106, 79, 0.3);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        margin-top: 6px;
+      }
+      .submit-btn:hover:not(:disabled) {
+        transform: translateY(-2px);
+        box-shadow: 0 8px 24px rgba(45, 106, 79, 0.4);
+      }
+      .submit-btn:disabled {
+        opacity: 0.7;
+        cursor: not-allowed;
+      }
+      .spinner {
+        width: 17px;
+        height: 17px;
+        border: 2px solid rgba(255, 255, 255, 0.4);
+        border-top-color: #fff;
+        border-radius: 50%;
+        animation: spin 0.7s linear infinite;
+        display: none;
+      }
+      @keyframes spin {
+        to {
+          transform: rotate(360deg);
+        }
+      }
+      .alert-box {
+        padding: 11px 14px;
+        border-radius: 10px;
+        font-size: 0.84rem;
+        margin-bottom: 16px;
+        display: none;
+        align-items: center;
+        gap: 8px;
+        background: #fdf0ef;
+        border: 1px solid #f5c6c2;
+        color: var(--err);
+      }
+      .alert-box.show {
+        display: flex;
+      }
+      .form-footer {
+        text-align: center;
+        margin-top: 18px;
+        font-size: 0.74rem;
+        color: #aab8b2;
+      }
+      .welcome-screen {
+        display: none;
+        text-align: center;
+      }
+      .welcome-check {
+        width: 68px;
+        height: 68px;
+        border-radius: 50%;
+        background: linear-gradient(135deg, var(--emerald), var(--jade));
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 1.9rem;
+        margin: 0 auto 18px;
+        box-shadow: 0 8px 24px rgba(45, 106, 79, 0.3);
+      }
+      .welcome-title-big {
+        font-size: 1.35rem;
+        font-weight: 800;
+        color: var(--forest);
+        margin-bottom: 8px;
+      }
+      .welcome-badge {
+        display: inline-block;
+        padding: 5px 18px;
+        border-radius: 99px;
+        background: linear-gradient(135deg, var(--emerald), var(--jade));
+        color: #fff;
+        font-size: 0.82rem;
+        font-weight: 600;
+        margin-bottom: 16px;
+      }
+      .welcome-msg {
+        font-size: 0.88rem;
+        color: #6a8070;
+        line-height: 1.7;
+        margin-bottom: 24px;
+      }
+      .redirect-bar {
+        background: #f4f9f5;
+        border-radius: 10px;
+        padding: 11px;
+        font-size: 0.8rem;
+        color: #6a8070;
+        margin-bottom: 18px;
+      }
+      .redirect-progress {
+        height: 3px;
+        background: #dde8e2;
+        border-radius: 99px;
+        margin-top: 7px;
+        overflow: hidden;
+      }
+      .redirect-fill {
+        height: 100%;
+        border-radius: 99px;
+        background: linear-gradient(to left, var(--jade), var(--mint));
+        width: 0%;
+        transition: width 2.2s linear;
+      }
+      @media (max-width: 900px) {
+        input[type="text"],
+        input[type="password"] {
+          font-size: 16px;
+        }
+      }
+      @media (max-width: 420px) {
+        .login-box {
+          padding: 28px 18px 30px;
+        }
+        .role-grid {
+          gap: 6px;
+        }
+        .role-btn {
+          padding: 10px 2px;
+        }
+        .role-btn svg {
+          width: 24px;
+          height: 24px;
+        }
+        .role-btn .r-name {
+          font-size: 0.72rem;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="login-box">
+      <div id="login-form-wrap">
+        <div class="header">
+          <img src="logo.png" alt="شعار مسجد التوحيد" />
+          <div>
+            <div class="school-name">أكاديمية التوحيد العلمية</div>
+            <div class="school-slogan">مسجد التوحيد</div>
+            <div class="school-sub">منصة التعليم الشرعي</div>
+          </div>
+        </div>
+        <div class="welcome-title">أهلاً بك 👋</div>
+        <div class="welcome-sub">اختر نوع حسابك وسجّل دخولك</div>
+
+        <div class="role-grid">
+          <button class="role-btn" data-role="admin" onclick="selectRole(this)">
+            <svg
+              width="28"
+              height="28"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke-width="1.8"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            >
+              <path
+                d="M12 2L3 7v5c0 5.25 3.75 10.15 9 11.25C17.25 22.15 21 17.25 21 12V7L12 2z"
+              />
+              <path d="M9 12l2 2 4-4" /></svg
+            ><span class="r-name">مدير</span>
+          </button>
+          <button
+            class="role-btn"
+            data-role="supervisor"
+            onclick="selectRole(this)"
+          >
+            <svg
+              width="28"
+              height="28"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke-width="1.8"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            >
+              <circle cx="12" cy="8" r="3.5" />
+              <path d="M4 20c0-4 3.6-7 8-7s8 3 8 7" />
+              <path d="M19 8l2 2-2 2M21 10h-4" /></svg
+            ><span class="r-name">مشرف</span>
+          </button>
+          <button
+            class="role-btn"
+            data-role="teacher"
+            onclick="selectRole(this)"
+          >
+            <svg
+              width="28"
+              height="28"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke-width="1.8"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            >
+              <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" />
+              <path
+                d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"
+              /></svg
+            ><span class="r-name">معلم</span>
+          </button>
+          <button
+            class="role-btn"
+            data-role="student"
+            onclick="selectRole(this)"
+          >
+            <svg
+              width="28"
+              height="28"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke-width="1.8"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            >
+              <path d="M22 10L12 5 2 10l10 5 10-5z" />
+              <path d="M6 12v5c3 2 9 2 12 0v-5" /></svg
+            ><span class="r-name">طالب</span>
+          </button>
+          <button
+            class="role-btn"
+            data-role="parent"
+            onclick="selectRole(this)"
+          >
+            <svg
+              width="28"
+              height="28"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke-width="1.8"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            >
+              <circle cx="8" cy="6" r="3" />
+              <path d="M2 21v-2a5 5 0 0 1 10 0v2" />
+              <circle cx="17" cy="10" r="2.5" />
+              <path d="M13 21v-1.5a4 4 0 0 1 8 0V21" /></svg
+            ><span class="r-name">ولي أمر</span>
+          </button>
+          <button
+            class="role-btn"
+            data-role="employee"
+            onclick="selectRole(this)"
+          >
+            <svg
+              width="28"
+              height="28"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke-width="1.8"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            >
+              <rect x="3" y="7" width="18" height="13" rx="2" />
+              <path d="M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2" />
+              <path d="M3 13h18" /></svg
+            ><span class="r-name">الموظفون</span>
+          </button>
+        </div>
+
+        <div class="alert-box" id="alert-box">
+          <span>⚠️</span><span id="alert-text"></span>
+        </div>
+
+        <div class="field-group">
+          <label for="username" id="username-label">اسم المستخدم</label>
+          <div class="input-wrap">
+            <span class="input-icon">👤</span>
+            <input
+              type="text"
+              id="username"
+              placeholder="أدخل اسم المستخدم"
+              autocomplete="username"
+              autocapitalize="off"
+              autocorrect="off"
+              spellcheck="false"
+            />
+          </div>
+          <div class="error-msg" id="err-username">هذا الحقل مطلوب</div>
+          <div class="field-hint" id="code-hint"></div>
+        </div>
+        <div class="field-group">
+          <label for="password">كلمة المرور</label>
+          <div class="input-wrap">
+            <span class="input-icon">🔒</span>
+            <input
+              type="password"
+              id="password"
+              placeholder="أدخل كلمة المرور"
+              autocomplete="current-password"
+              autocapitalize="off"
+              autocorrect="off"
+              spellcheck="false"
+            />
+            <button
+              class="toggle-pass"
+              type="button"
+              onclick="togglePass()"
+              id="toggle-btn"
+            >
+              👁️
+            </button>
+          </div>
+          <div class="error-msg" id="err-password">هذا الحقل مطلوب</div>
+        </div>
+        <button class="submit-btn" id="login-btn" onclick="doLogin()">
+          <span id="btn-text">دخول</span>
+          <div class="spinner" id="btn-spinner"></div>
+        </button>
+        <div class="form-footer">
+          أكاديمية التوحيد العلمية &nbsp;•&nbsp; جميع الحقوق محفوظة ٢٠٢٦
+        </div>
+      </div>
+
+      <div class="welcome-screen" id="welcome-screen">
+        <div class="welcome-check">✅</div>
+        <div class="welcome-title-big" id="w-title">مرحباً!</div>
+        <div class="welcome-badge" id="w-badge"></div>
+        <div class="welcome-msg" id="w-msg"></div>
+        <div class="redirect-bar">
+          <div>جارٍ التوجيه إلى لوحتك...</div>
+          <div class="redirect-progress">
+            <div class="redirect-fill" id="redirect-fill"></div>
+          </div>
+        </div>
+        <button class="submit-btn" onclick="goToDashboard()">
+          الذهاب إلى لوحتك ←
+        </button>
+      </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.3/dist/umd/supabase.js"></script>
+    <script src="config.js"></script>
+    <script>
+      const CFG = window.ACA_CONFIG || {};
+      const READY = !!(
+        CFG.url &&
+        CFG.key &&
+        !/PUT_|YOUR_|xxxx/i.test(CFG.url + CFG.key)
+      );
+      const db = READY ? supabase.createClient(CFG.url, CFG.key) : null;
+      const DOMAIN = "tawheed-academy.edu";
+      const DASHBOARDS = {
+        admin: "dashboard_admin.html",
+        supervisor: "dashboard_supervisor.html",
+        teacher: "dashboard_teacher.html",
+        student: "dashboard_student.html",
+        parent: "dashboard_parent.html",
+        employee: "dashboard_staff.html",
+      };
+      const ROLE_NAMES = {
+        admin: "مدير",
+        supervisor: "مشرف",
+        teacher: "معلم",
+        student: "طالب",
+        parent: "ولي أمر",
+        employee: "الموظفون",
+      };
+      const MSGS = {
+        admin:
+          "إدارة الأكاديمية كاملة: المستويات والحلقات والطلاب والاختبارات والانتقال.",
+        supervisor: "متابعة حلقات قسمك ومعلميها وطلابها.",
+        teacher:
+          "الحضور وسجل الدروس والدرجات والواجبات والاختبارات الإلكترونية.",
+        student: "كتبك وواجباتك واختباراتك ودرجاتك وحضورك.",
+        parent: "تابع حضور أولادك ودرجاتهم وواجباتهم.",
+        employee: "بيانات الطلاب وأولياء الأمور.",
+      };
+      const CODE_ROLES = { s: "student", p: "parent" };
+      let selectedRole = null,
+        busy = false;
+
+      function selectRole(btn) {
+        document
+          .querySelectorAll(".role-btn")
+          .forEach((b) => b.classList.remove("selected"));
+        btn.classList.add("selected");
+        selectedRole = btn.dataset.role;
+        const code =
+          selectedRole === "student"
+            ? "s"
+            : selectedRole === "parent"
+              ? "p"
+              : null;
+        document.getElementById("username-label").textContent = code
+          ? selectedRole === "student"
+            ? "كود الطالب"
+            : "كود ولي الأمر"
+          : "اسم المستخدم";
+        document.getElementById("username").placeholder = code
+          ? "مثال: " + code + "1001"
+          : "مثال: m-ahmd";
+        const hint = document.getElementById("code-hint");
+        hint.textContent = code
+          ? "اكتب الكود اللي وصلك من الأكاديمية — مثال: " +
+            code +
+            "1001 أو 1001"
+          : "";
+        hint.classList.toggle("show", !!code);
+        document.getElementById("password").placeholder = code
+          ? "كلمة المرور (٦ أرقام)"
+          : "أدخل كلمة المرور";
+        if (code)
+          document
+            .getElementById("password")
+            .setAttribute("inputmode", "numeric");
+        else document.getElementById("password").removeAttribute("inputmode");
+        try {
+          localStorage.setItem("aca_lastRole", selectedRole);
+        } catch (e) {}
+        clearErrors();
+      }
+      const INVISIBLE_RE = /[​-‏‪-‮⁦-⁩﻿؜]/g;
+      function stripInvisible(v) {
+        return String(v == null ? "" : v)
+          .replace(INVISIBLE_RE, "")
+          .replace(/ /g, " ");
+      }
+      function normDigits(v) {
+        return String(v == null ? "" : v)
+          .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+          .replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x06f0));
+      }
+      // s1001 / S-1001 / ١٠٠١ (مع اختيار طالب) → s1001@… • m-ahmd → m-ahmd@…
+      function loginEmail(v) {
+        let e = normDigits(stripInvisible(v)).toLowerCase().replace(/\s+/g, "");
+        const user = e.split("@")[0];
+        const m = user.match(/^([sp])[-_.]?(\d+)$/);
+        if (m) return m[1] + m[2] + "@" + DOMAIN;
+        if (/^\d+$/.test(user)) {
+          const pre = selectedRole === "parent" ? "p" : "s";
+          return pre + user + "@" + DOMAIN;
+        }
+        if (
+          !/^m-/.test(user) &&
+          /^[a-z]/.test(user) &&
+          ["admin", "supervisor", "teacher", "employee"].indexOf(
+            selectedRole,
+          ) >= 0
+        )
+          return "m-" + user + "@" + DOMAIN;
+        return user + "@" + DOMAIN;
+      }
+      function isCodeRole(r) {
+        return r === "student" || r === "parent";
+      }
+      function loginPassword(v) {
+        const p = stripInvisible(v);
+        return isCodeRole(selectedRole) ? normDigits(p).replace(/\s+/g, "") : p;
+      }
+      function togglePass() {
+        const i = document.getElementById("password"),
+          b = document.getElementById("toggle-btn");
+        if (i.type === "password") {
+          i.type = "text";
+          b.textContent = "🙈";
+        } else {
+          i.type = "password";
+          b.textContent = "👁️";
+        }
+      }
+      function clearErrors() {
+        ["username", "password"].forEach((f) => {
+          document.getElementById("err-" + f).classList.remove("show");
+          document.getElementById(f).classList.remove("error-input");
+        });
+        document.getElementById("alert-box").classList.remove("show");
+      }
+      function showAlert(msg) {
+        document.getElementById("alert-text").textContent = msg;
+        document.getElementById("alert-box").classList.add("show");
+      }
+
+      async function doLogin() {
+        if (busy) return;
+        clearErrors();
+        if (!db) {
+          showAlert("الموقع لسه ما اتربطش بقاعدة البيانات (config.js)");
+          return;
+        }
+        const u = stripInvisible(
+            document.getElementById("username").value,
+          ).trim(),
+          p = document.getElementById("password").value;
+        if (!u) {
+          document.getElementById("err-username").classList.add("show");
+          document.getElementById("username").classList.add("error-input");
+          return;
+        }
+        if (!p) {
+          document.getElementById("err-password").classList.add("show");
+          document.getElementById("password").classList.add("error-input");
+          return;
+        }
+        const email = loginEmail(u);
+        const pre = email.match(/^([sp])\d+@/);
+        if (pre && selectedRole !== CODE_ROLES[pre[1]]) {
+          const b = document.querySelector(
+            '.role-btn[data-role="' + CODE_ROLES[pre[1]] + '"]',
+          );
+          if (b) selectRole(b);
+        }
+        if (!selectedRole) {
+          showAlert("من فضلك اختر نوع حسابك أولاً");
+          return;
+        }
+        const btn = document.getElementById("login-btn");
+        document.getElementById("btn-text").style.display = "none";
+        document.getElementById("btn-spinner").style.display = "block";
+        btn.disabled = true;
+        busy = true;
+        try {
+          const { data: a, error: ae } = await db.auth.signInWithPassword({
+            email,
+            password: loginPassword(p),
+          });
+          if (ae || !a || !a.user) {
+            const m = (ae && ae.message) || "";
+            if (/fetch|network|failed to/i.test(m) || (ae && ae.status === 0))
+              throw new Error("network");
+            if (/rate|too many/i.test(m) || (ae && ae.status === 429))
+              throw new Error("rate");
+            throw new Error("wrong_pass");
+          }
+          const { data: rows, error: ue } = await db
+            .from("users")
+            .select("id,full_name,role,is_active")
+            .eq("auth_id", a.user.id)
+            .limit(1);
+          if (ue) {
+            await db.auth.signOut();
+            throw new Error(
+              /fetch|network/i.test(ue.message || "") ? "network" : "not_found",
+            );
+          }
+          const me = rows && rows[0];
+          if (!me || !me.is_active) {
+            await db.auth.signOut();
+            throw new Error("not_found");
+          }
+          if (me.role !== selectedRole) {
+            await db.auth.signOut();
+            throw new Error("role_mismatch");
+          }
+          showWelcome(me);
+        } catch (err) {
+          const msgs = {
+            not_found: "الحساب غير مفعّل أو غير موجود",
+            wrong_pass: isCodeRole(selectedRole)
+              ? "الكود أو كلمة المرور غير صحيحة — اكتب الكود زي ما وصلك و٦ أرقام"
+              : "اسم المستخدم أو كلمة المرور غير صحيحة",
+            rate: "محاولات كتير ورا بعض — استنى دقيقة وجرّب تاني",
+            role_mismatch: "نوع الحساب غير مطابق — تأكد من اختيارك",
+            network: "الشبكة مقطوعة — تأكد من الاتصال",
+          };
+          showAlert(msgs[err.message] || "حدث خطأ، حاول مرة أخرى");
+        } finally {
+          document.getElementById("btn-text").style.display = "inline";
+          document.getElementById("btn-spinner").style.display = "none";
+          btn.disabled = false;
+          busy = false;
+        }
+      }
+      let target = null;
+      function showWelcome(me) {
+        target = DASHBOARDS[me.role];
+        document.getElementById("login-form-wrap").style.display = "none";
+        document.getElementById("welcome-screen").style.display = "block";
+        document.getElementById("w-title").textContent =
+          "مرحباً، " + (me.full_name || "") + "!";
+        document.getElementById("w-badge").textContent =
+          ROLE_NAMES[me.role] || me.role;
+        document.getElementById("w-msg").textContent = MSGS[me.role] || "";
+        setTimeout(
+          () => (document.getElementById("redirect-fill").style.width = "100%"),
+          80,
+        );
+        setTimeout(goToDashboard, 2300);
+      }
+      function goToDashboard() {
+        if (target) location.href = target;
+        else location.reload();
+      }
+      document.addEventListener("keydown", (e) => {
+        if (
+          e.key === "Enter" &&
+          document.getElementById("login-form-wrap").style.display !== "none"
+        )
+          doLogin();
+      });
+      (function () {
+        let r = null;
+        try {
+          r = localStorage.getItem("aca_lastRole");
+        } catch (e) {}
+        const b =
+          r && document.querySelector('.role-btn[data-role="' + r + '"]');
+        if (b) selectRole(b);
+      })();
+      // لا تسمح بالدخول التلقائي باستخدام جلسة قديمة
+      (async function () {
+        if (!db) return;
+
+        try {
+          await db.auth.signOut();
+        } catch (e) {
+          console.warn(e);
+        }
+      })();
+    </script>
+  </body>
+</html>
