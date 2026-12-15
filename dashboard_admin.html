@@ -2,9 +2,14 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#0f2318">
 <link rel="icon" type="image/png" href="logo.png">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="أكاديمية التوحيد">
 <title>لوحة المدير — أكاديمية التوحيد العلمية</title>
 <link href="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=Tajawal:wght@300;400;500;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="app.css">
@@ -15,6 +20,7 @@
 <script src="config.js"></script>
 <script src="core.js"></script>
 <script src="modules.js"></script>
+<script src="pwa.js"></script>
 <script>
 'use strict';
 /* ═══════════ لوحة المدير ═══════════ */
@@ -51,7 +57,7 @@ async function pgHome(el) {
   if (!ov.teachers) steps.push(['أضف المعلمين والمشرفين', 'staff']);
   if (REF.years.length && !ov.circles) steps.push(['أضف حلقات العام', 'circles']);
   if (ov.circles && !totalSt) steps.push(['أضف الطلاب ووزّعهم على الحلقات', 'students']);
-  el.innerHTML = (steps.length ? '<div class="card" style="border-color:var(--gold)"><div class="card-head"><h3>🚀 خطوات البداية</h3></div><div class="card-body">' + steps.map((s, i) => '<div class="row mb"><span class="badge bg-gold">' + ar(i + 1) + '</span><span class="grow">' + esc(s[0]) + '</span><a class="btn btn-sm btn-primary" href="#' + s[1] + '">ابدأ</a></div>').join('') + '</div></div>' : '') +
+  el.innerHTML = welcomeHtml() + (steps.length ? '<div class="card" style="border-color:var(--gold)"><div class="card-head"><h3>🚀 خطوات البداية</h3></div><div class="card-body">' + steps.map((s, i) => '<div class="row mb"><span class="badge bg-gold">' + ar(i + 1) + '</span><span class="grow">' + esc(s[0]) + '</span><a class="btn btn-sm btn-primary" href="#' + s[1] + '">ابدأ</a></div>').join('') + '</div></div>' : '') +
     '<div class="stats-row">' +
     '<div class="stat-card"><div class="l">الطلاب (' + esc(ov.year ? ov.year.name : '—') + ')</div><div class="v">' + ar(totalSt) + '</div><div class="s">' + (noCircle ? '<a href="#distribute">⚠️ ' + ar(noCircle) + ' من غير حلقة</a>' : 'كلهم في حلقات') + '</div></div>' +
     '<div class="stat-card gold"><div class="l">المعلمين</div><div class="v">' + ar(ov.teachers || 0) + '</div><div class="s">الحلقات: ' + ar(ov.circles || 0) + '</div></div>' +
@@ -216,28 +222,35 @@ async function pgCircles(el) {
       const list = circles.filter(c => c.section_id === sec.id).sort((a, b) => (levelObj(a.level_id).ord - levelObj(b.level_id).ord) || a.name.localeCompare(b.name, 'ar'));
       return '<div class="card"><div class="card-head"><h3>' + esc(sec.name) + ' ' + badge(ar(list.length) + ' حلقة', 'bg-gray') + '</h3></div><div class="card-body p0">' +
         tableHtml([
-          { h: 'الحلقة', f: c => '<b>' + esc(c.name) + '</b>' + (c.location ? '<div class="muted">' + esc(c.location) + '</div>' : '') },
+          { h: 'الحلقة', f: c => '<b>' + esc(c.name) + '</b>' + (c.location ? '<div class="muted">' + esc(c.location) + '</div>' : '') + (c.has_parents ? '<div>' + badge('فيها أولياء أمور', 'bg-blue') + '</div>' : '') },
           { h: 'المستوى', f: c => badge(levelName(c.level_id), 'bg-gold') },
-          { h: 'المعلم', f: c => esc(c.teacher_id && sm[c.teacher_id] ? sm[c.teacher_id].full_name : '—') + (cst.filter(x => x.circle_id === c.id).length ? '<div class="muted small">+ ' + ar(cst.filter(x => x.circle_id === c.id).length) + ' معلم مادة</div>' : '') },
+          { h: 'المعلم', f: c => esc(c.teacher_id && sm[c.teacher_id] ? sm[c.teacher_id].full_name : '—') + ((c.co_teachers || []).length ? '<div class="small">+ مشارك: ' + esc((c.co_teachers || []).map(id => sm[id] ? sm[id].full_name : '').filter(Boolean).join('، ')) + '</div>' : '') + (cst.filter(x => x.circle_id === c.id).length ? '<div class="muted small">+ ' + ar(cst.filter(x => x.circle_id === c.id).length) + ' معلم مادة</div>' : '') },
           { h: 'الطلاب', cls: 'num', f: c => '<b>' + ar((cnt[c.id] || []).length) + '</b>' },
           { h: 'الحالة', f: c => c.is_active ? badge('نشطة', 'bg-green') : badge('موقوفة', 'bg-gray') },
           { h: '', cls: 'acts', f: c => '<button class="btn btn-xs btn-outline" data-st="' + c.id + '">' + ic('users') + ' الطلاب</button> <button class="btn btn-xs btn-outline" data-sub="' + c.id + '">معلمين المواد</button> <button class="icon-btn" data-ed="' + c.id + '">' + ic('edit') + '</button><button class="icon-btn" data-del="' + c.id + '">' + ic('trash') + '</button>' }
         ], list, { empty: 'مفيش حلقات في القسم ده', emptyIcon: '🕌', rowCls: c => c.is_active ? '' : 'off' }) + '</div></div>';
     }).join('');
+  const coOpts = sec => staff.filter(u => u.role === 'teacher' && u.is_active && u.section_id === sec).map(u => ({ v: u.id, t: u.full_name }));
   function form(c) {
     formModal({
-      title: c ? 'تعديل ' + c.name : 'حلقة جديدة — ' + y.name,
+      title: c ? 'تعديل ' + c.name : 'حلقة جديدة — ' + y.name, wide: true,
       fields: [
         { k: 'name', l: 'اسم الحلقة', v: c && c.name, req: true, ph: 'مثال: حلقة أبي بكر' },
         { k: 'section_id', l: 'القسم', t: 'select', o: REF.sections.map(s => ({ v: s.id, t: s.name })), v: c ? c.section_id : REF.sections[0].id, req: true },
         { k: 'level_id', l: 'المستوى', t: 'select', o: REF.levels.filter(l => l.is_active).map(l => ({ v: l.id, t: l.name })), v: c ? c.level_id : REF.levels[0].id, req: true },
         { k: 'teacher_id', l: 'المعلم', t: 'select', o: teacherOpts(staff, c ? c.section_id : REF.sections[0].id), v: c ? c.teacher_id || '' : '' },
         { k: 'location', l: 'المكان', v: c && c.location, ph: 'مثال: الدور الثاني' },
+        { k: 'co_teachers', l: 'معلمين مشاركين (نفس صلاحيات معلم الحلقة)', t: 'multi', o: coOpts(c ? c.section_id : REF.sections[0].id), v: c ? c.co_teachers || [] : [], full: true },
+        { k: 'has_parents', l: 'الحلقة فيها أولياء أمور (الطلاب صغار) — بيظهر بند «أولياء الأمور» للمعلم', t: 'check', v: c ? c.has_parents : false, full: true },
         { k: 'is_active', l: 'نشطة', t: 'check', v: c ? c.is_active : true }
       ],
-      onOpen: body => { const s = body.querySelector('#f_section_id'), t = body.querySelector('#f_teacher_id'); s.onchange = () => { t.innerHTML = optHtml(teacherOpts(staff, s.value), ''); }; },
+      onOpen: body => {
+        const s = body.querySelector('#f_section_id'), t = body.querySelector('#f_teacher_id'), co = body.querySelector('#f_co_teachers');
+        s.onchange = () => { t.innerHTML = optHtml(teacherOpts(staff, s.value), ''); co.innerHTML = coOpts(s.value).map(o => '<label><input type="checkbox" value="' + esc(o.v) + '"> ' + esc(o.t) + '</label>').join('') || '<span class="muted">مفيش معلمين في القسم ده</span>'; };
+      },
       onSubmit: async v => {
-        const row = { year_id: y.id, name: v.name, section_id: v.section_id, level_id: v.level_id, teacher_id: v.teacher_id || null, location: v.location || null, is_active: v.is_active };
+        const co = (v.co_teachers || []).filter(id => id && id !== v.teacher_id);
+        const row = { year_id: y.id, name: v.name, section_id: v.section_id, level_id: v.level_id, teacher_id: v.teacher_id || null, location: v.location || null, is_active: v.is_active, co_teachers: co, has_parents: !!v.has_parents };
         const r = c ? await q(db.from('circles').update(row).eq('id', c.id).select('id')) : await q(db.from('circles').insert(row).select('id'));
         if (!r.length) throw new Error('ما اتحفظش'); toast('اتحفظت ✓', 'ok'); App.refresh();
       }
@@ -341,6 +354,7 @@ async function pgStudents(el) {
   const [students, enr, links, parents, circles] = await Promise.all([Adm.students(), Adm.enroll(y && y.id), Adm.links(), Adm.parents(), Adm.circles(y && y.id)]);
   const rows = stuRows(students, enr, links, parents);
   const cm = {}; circles.forEach(c => cm[c.id] = c);
+  const kidsCircle = s => !!(s.circle_id && cm[s.circle_id] && cm[s.circle_id].has_parents);
   el.innerHTML = '<div class="card"><div class="card-head"><div class="filters">' +
     '<div class="search"><input id="s-q" placeholder="اسم أو كود…" value="' + esc(st.q) + '">' + ic('search') + '</div>' +
     '<select id="s-sec">' + optHtml([{ v: '', t: 'كل الأقسام' }].concat(REF.sections.map(s => ({ v: s.id, t: s.name }))), st.sec) + '</select>' +
@@ -353,7 +367,7 @@ async function pgStudents(el) {
   function filtered() {
     return rows.filter(s => (!st.sec || s.section_id === st.sec) && (!st.lev || s.level_id === st.lev) &&
       (!st.circle || (st.circle === 'none' ? !s.circle_id : s.circle_id === st.circle)) &&
-      (!st.status || (st.status === 'noparent' ? !s.parent_id && s.status === 'active' : s.status === st.status)) && matches(s.full_name + ' ' + s.code, st.q));
+      (!st.status || (st.status === 'noparent' ? !s.parent_id && s.status === 'active' && kidsCircle(s) : s.status === st.status)) && matches(s.full_name + ' ' + s.code, st.q));
   }
   function draw() {
     const list = filtered();
@@ -364,8 +378,8 @@ async function pgStudents(el) {
       { h: 'القسم', f: s => secBadge(s.section_id) },
       { h: 'المستوى', f: s => esc(levelName(s.enr ? s.enr.level_id : s.level_id)) },
       { h: 'الحلقة', f: s => s.circle_id && cm[s.circle_id] ? esc(cm[s.circle_id].name) : (s.status === 'active' ? badge('من غير حلقة', 'bg-gold') : '—') },
-      { h: 'ولي الأمر', f: s => s.parent ? esc(s.parent.full_name) + '<div class="muted small">' + esc(loginOf(s.parent)) + '</div>' : '<button class="btn btn-xs btn-outline" data-np="' + s.id + '">+ حساب</button>' },
-      { h: 'هاتف الأب', f: s => '<span dir="ltr">' + esc(s.father_phone || '—') + '</span>' },
+      { h: 'ولي الأمر', f: s => s.parent ? esc(s.parent.full_name) + '<div class="muted small">' + esc(loginOf(s.parent)) + '</div>' : kidsCircle(s) ? '<button class="btn btn-xs btn-outline" data-np="' + s.id + '">+ حساب</button>' : '<span class="muted">—</span>' },
+      { h: 'الهاتف', f: s => '<span dir="ltr">' + esc(s.phone || s.father_phone || '—') + '</span>' },
       { h: 'الحالة', f: s => s.status === 'active' ? (s.is_active ? badge('نشط', 'bg-green') : badge('موقوف الدخول', 'bg-red')) : badge(STU_AR[s.status], 'bg-gray') },
       { h: '', cls: 'acts', f: s => '<button class="icon-btn" data-card="' + s.id + '" title="الملف">' + ic('eye') + '</button><button class="icon-btn" data-ed="' + s.id + '" title="تعديل">' + ic('edit') + '</button><button class="icon-btn" data-mv="' + s.id + '" title="الحلقة">' + ic('move') + '</button><button class="icon-btn" data-pw="' + s.id + '" title="كلمة مرور">' + ic('key') + '</button><button class="icon-btn" data-del="' + s.id + '" title="حذف">' + ic('trash') + '</button>' }
     ], list.slice(0, 500), { empty: 'مفيش طلاب بالفلتر ده', emptyIcon: '🎓', rowCls: s => s.status !== 'active' ? 'off' : '' }) + (list.length > 500 ? '<p class="muted" style="padding:10px">بيظهر أول ٥٠٠ — استخدم البحث</p>' : '');
@@ -374,7 +388,7 @@ async function pgStudents(el) {
   const re = () => { st.q = el.querySelector('#s-q').value; st.sec = el.querySelector('#s-sec').value; st.lev = el.querySelector('#s-lev').value; st.circle = el.querySelector('#s-cir').value; st.status = el.querySelector('#s-st').value; draw(); };
   el.querySelector('#s-q').oninput = debounce(re, 250);
   ['#s-sec', '#s-lev', '#s-cir', '#s-st'].forEach(s => el.querySelector(s).onchange = re);
-  el.querySelector('#s-add').onclick = () => studentForm(null, circles);
+  el.querySelector('#s-add').onclick = () => Mod.quickAddStudent(circles.filter(c => c.year_id === REF.curYear), st.circle && st.circle !== 'none' ? st.circle : '', () => App.refresh());
   el.querySelector('#s-bulk').onclick = () => bulkStudents(circles);
   el.querySelector('#s-csv').onclick = () => downloadCSV('الطلاب.csv', [['الاسم', 'الكود', 'القسم', 'المستوى', 'الحلقة', 'ولي الأمر', 'كود ولي الأمر', 'هاتف الأب', 'هاتف الأم', 'المدرسة', 'الحالة']].concat(filtered().map(s => [s.full_name, s.code, secName(s.section_id), levelName(s.level_id), s.circle_id && cm[s.circle_id] ? cm[s.circle_id].name : '', s.parent ? s.parent.full_name : '', s.parent ? loginOf(s.parent) : '', s.father_phone || '', s.mother_phone || '', s.school || '', STU_AR[s.status]])));
   el.querySelector('#s-pw').onclick = async () => {
@@ -491,14 +505,15 @@ function bulkStudents(circles) {
 /* ─────────── أولياء الأمور ─────────── */
 async function pgParents(el) {
   const st = pickState('par', { q: '' });
-  const [parents, links, students] = await Promise.all([Adm.parents(), Adm.links(), Adm.students()]);
-  const srows = stuRows(students, [], links, parents);
+  const [parents, links, students, enr, circles] = await Promise.all([Adm.parents(), Adm.links(), Adm.students(), Adm.enroll(viewYear()), Adm.circles(viewYear())]);
+  const kidsC = new Set(circles.filter(c => c.has_parents).map(c => c.id));
+  const srows = stuRows(students, enr, links, parents).filter(s => s.parent_id || kidsC.has(s.circle_id));
   const kids = groupBy(links, l => l.parent_id);
   const sm = {}; srows.forEach(s => sm[s.id] = s);
   const orphan = srows.filter(s => !s.parent_id && s.status === 'active');
   el.innerHTML = '<div class="card"><div class="card-head"><div class="filters"><div class="search"><input id="p-q" placeholder="اسم أو كود أو طالب…" value="' + esc(st.q) + '">' + ic('search') + '</div>' +
     (orphan.length ? badge(ar(orphan.length) + ' طالب من غير ولي أمر', 'bg-gold') : '') + '</div><button class="btn btn-sm btn-primary" id="p-add">' + ic('plus') + ' ولي أمر جديد</button></div><div class="card-body p0" id="p-list"></div></div>' +
-    '<p class="muted">💡 حساب واحد للأسرة كلها (الإخوات على نفس الحساب) • الدخول بالكود (p1001) من زرار «ولي أمر».</p>';
+    '<p class="muted">💡 حساب واحد للأسرة كلها (الإخوات على نفس الحساب) • الدخول بالكود (p1001) من زرار «ولي أمر» • أولياء الأمور لطلاب الحلقات اللي عليها «فيها أولياء أمور» بس (من صفحة الحلقات).</p>';
   function draw() {
     const list = parents.filter(p => matches(p.full_name + ' ' + p.username + ' ' + (kids[p.id] || []).map(l => sm[l.student_id] ? sm[l.student_id].full_name : '').join(' '), st.q));
     el.querySelector('#p-list').innerHTML = tableHtml([
@@ -746,6 +761,7 @@ boot(['admin'], () => {
       { id: 'levels', icon: 'layers', label: 'المستويات والمواد' },
       { id: 'books', icon: 'book', label: 'الكتب' },
       { id: 'circles', icon: 'grad', label: 'الحلقات' },
+      { id: 'circstu', icon: 'users', label: 'طلاب الحلقات' },
       { group: 'الأشخاص' },
       { id: 'students', icon: 'users', label: 'الطلاب' },
       { id: 'distribute', icon: 'move', label: 'توزيع الطلاب' },
@@ -770,6 +786,7 @@ boot(['admin'], () => {
       levels: { title: 'المستويات والمواد', render: pgLevels },
       books: { title: 'الكتب', render: el => Mod.books(el, true) },
       circles: { title: 'الحلقات', render: pgCircles },
+      circstu: { title: 'طلاب الحلقات', render: async el => { if (needYear(el)) return; await Mod.manageStudents(el, await allCircles()); } },
       students: { title: 'الطلاب', render: pgStudents },
       distribute: { title: 'توزيع الطلاب على الحلقات', render: pgDistribute },
       parents: { title: 'أولياء الأمور', render: pgParents },

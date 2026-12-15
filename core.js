@@ -307,6 +307,7 @@ async function verifyMe(roles) {
   return me;
 }
 async function secureLogout() {
+  try { if (window.PWA && PWA.beforeLogout) await Promise.race([PWA.beforeLogout(), new Promise(r => setTimeout(r, 2500))]); } catch (e) { console.warn(e); }   // الجهاز مايستقبلش إشعارات الحساب بعد الخروج
   try { await db.auth.signOut(); } catch (e) { console.warn(e); }
   try { sessionStorage.clear(); } catch (e) { }
   location.replace('login.html');
@@ -335,6 +336,14 @@ function changeMyPassword() {
   });
 }
 function loginOf(u) { return String(u && u.username || '').split('@')[0]; }
+/* ترحيب الرئيسية حسب الحساب: «مرحبا بالمعلم …» */
+const ROLE_WELCOME = { admin: ['بالمدير', 'بالمديرة'], supervisor: ['بالمشرف', 'بالمشرفة'], teacher: ['بالمعلم', 'بالمعلمة'], student: ['بالطالب', 'بالطالبة'], parent: ['بولي الأمر', 'بولي الأمر'], employee: ['بالموظف', 'بالموظفة'] };
+function welcomeText(u) { u = u || ME; return 'مرحبا ' + (ROLE_WELCOME[u.role] || ['', ''])[u.gender === 'female' ? 1 : 0] + ' ' + (u.full_name || ''); }
+function welcomeHtml(sub) {
+  const y = yearObj(), isFri = new Date().getDay() === 5;
+  const line = sub != null ? sub : (isFri ? '🕌 النهارده الجمعة — يوم الأكاديمية' : 'اليوم ' + esc(fmtDate(today()))) + (y ? ' • ' + esc(y.name) : '');
+  return '<div class="card welcome"><div class="card-body"><h2 class="amiri">' + esc(welcomeText()) + '</h2><div class="sub">' + line + '</div></div></div>';
+}
 
 /* بطاقة بيانات الدخول (بتظهر مرة واحدة) */
 function showCreds(c) {
@@ -446,7 +455,7 @@ const App = {
       '<div class="tb-actions">' + yearSel +
       '<div style="position:relative"><button class="tb-btn" id="tb-bell" title="الإشعارات">' + ic('bell') + '<span class="tb-dot" id="tb-dot"></span></button></div>' +
       '<button class="tb-btn" id="tb-out" title="خروج">' + ic('logout') + '</button></div></header>' +
-      '<div class="content" id="content"></div></main><div id="toasts"></div>';
+      '<div id="pwa-bar"></div><div class="content" id="content"></div></main><div id="toasts"></div>';
     document.querySelectorAll('.sb-item').forEach(b => b.onclick = () => { location.hash = b.dataset.page; document.body.classList.remove('sb-open'); });
     document.getElementById('tb-menu').onclick = () => document.body.classList.toggle('sb-open');
     document.getElementById('scrim').onclick = () => document.body.classList.remove('sb-open');
@@ -485,7 +494,8 @@ const App = {
   refresh() { this.render(); },
   syncYears() {
     const sel = document.getElementById('tb-year'); if (!sel) return;
-    sel.innerHTML = REF.years.map(y => '<option value="' + y.id + '">' + esc(y.name) + (y.id === REF.curYear ? ' (الحالي)' : '') + '</option>').join('') || '<option value="">— مفيش عام —</option>';
+    const narrow = window.innerWidth <= 900 && REF.years.length < 2;   // الموبايل: الاسم بس عشان يبان كامل
+    sel.innerHTML = REF.years.map(y => '<option value="' + y.id + '">' + esc(y.name) + (y.id === REF.curYear && !narrow ? ' (الحالي)' : '') + '</option>').join('') || '<option value="">— مفيش عام —</option>';
     sel.value = viewYear() || '';
   },
   badge(id, n) { const b = document.getElementById('nb-' + id); if (b) b.textContent = n ? ar(n > 99 ? '99+' : n) : ''; }

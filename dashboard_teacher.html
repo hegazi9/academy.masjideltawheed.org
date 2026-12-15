@@ -2,9 +2,14 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#0f2318">
 <link rel="icon" type="image/png" href="logo.png">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="أكاديمية التوحيد">
 <title>لوحة المعلم — أكاديمية التوحيد العلمية</title>
 <link href="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=Tajawal:wght@300;400;500;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="app.css">
@@ -15,6 +20,7 @@
 <script src="config.js"></script>
 <script src="core.js"></script>
 <script src="modules.js"></script>
+<script src="pwa.js"></script>
 <script>
 'use strict';
 /* ═══════════ لوحة المعلم ═══════════ */
@@ -24,7 +30,7 @@ async function myCircles() {
   const [rows, cst] = await Promise.all([q(db.from('circles').select('*').eq('year_id', y).order('name')), q(db.from('circle_subject_teachers').select('circle_id,subject_id').eq('teacher_id', ME.id))]);
   MY_SUBJ_CIRCLES = cst;
   const ids = cst.map(x => x.circle_id);
-  return rows.filter(c => c.teacher_id === ME.id || ids.indexOf(c.id) >= 0);
+  return rows.filter(c => circleOwner(c) || ids.indexOf(c.id) >= 0);
 }
 function noCircles(el) { el.innerHTML = '<div class="card">' + emptyHtml('مفيش حلقات متسجّلة باسمك في العام ده — كلّم الإدارة', '🕌') + '</div>'; }
 
@@ -43,21 +49,20 @@ async function pgHome(el) {
     const asg = await q(db.from('assignments').select('id').eq('circle_id', c.id).neq('status', 'draft'));
     const pend = asg.length ? (await q(db.from('submissions').select('id').eq('status', 'submitted').in('assignment_id', asg.map(a => a.id)))).length : 0;
     pendingTotal += pend;
-    const subj = c.teacher_id === ME.id ? 'معلم الحلقة' : MY_SUBJ_CIRCLES.filter(x => x.circle_id === c.id).map(x => subjName(x.subject_id)).join('، ');
+    const subj = c.teacher_id === ME.id ? 'معلم الحلقة' : circleOwner(c) ? 'معلم مشارك' : MY_SUBJ_CIRCLES.filter(x => x.circle_id === c.id).map(x => subjName(x.subject_id)).join('، ');
     cards.push('<div class="mini"><div class="row between"><h4>🕌 ' + esc(c.name) + '</h4>' + secBadge(c.section_id) + '</div>' +
       '<div class="muted">' + esc(levelName(c.level_id)) + ' • ' + esc(subj) + (c.location ? ' • ' + esc(c.location) : '') + '</div>' +
       '<div class="row mt">' + badge(ar(studs.length) + ' طالب', 'bg-green') + (att.length ? badge('حضور ' + fmtDate(fri, false) + ': ' + ar(att.filter(a => a.status !== 'absent' && a.status !== 'excused').length) + '/' + ar(studs.length), 'bg-blue') : badge('حضور آخر جمعة مش متسجّل', 'bg-gold')) + (pend ? badge(ar(pend) + ' تسليم للتصحيح', 'bg-red') : '') + '</div>' +
-      '<div class="row mt"><a class="btn btn-xs btn-primary" href="#attendance" data-c="' + c.id + '">الحضور</a><a class="btn btn-xs btn-outline" href="#lessons" data-c="' + c.id + '">سجل الدرس</a><a class="btn btn-xs btn-outline" href="#grades" data-c="' + c.id + '">الدرجات</a><a class="btn btn-xs btn-outline" href="#students" data-c="' + c.id + '">الطلاب</a></div></div>');
+      '<div class="row mt"><a class="btn btn-xs btn-primary" href="#attendance" data-c="' + c.id + '">الحضور</a><a class="btn btn-xs btn-outline" href="#lessons" data-c="' + c.id + '">سجل الدرس</a><a class="btn btn-xs btn-outline" href="#grades" data-c="' + c.id + '">الدرجات</a><a class="btn btn-xs btn-outline" href="#students" data-c="' + c.id + '">الطلاب</a>' + (c.has_parents ? '<a class="btn btn-xs btn-outline" href="#parents" data-c="' + c.id + '">أولياء الأمور</a>' : '') + '</div></div>');
   }
-  const fri = new Date(); const isFri = fri.getDay() === 5;
-  el.innerHTML = '<div class="card" style="background:linear-gradient(135deg,var(--forest),var(--emerald));color:#fff;border:none"><div class="card-body"><h2 class="amiri" style="font-size:1.4rem">السلام عليكم، ' + esc(ME.full_name) + '</h2>' +
-    '<div style="opacity:.85">' + (isFri ? '🕌 النهارده الجمعة — يوم الأكاديمية (بعد الجمعة لحد العصر)' : 'اليوم ' + esc(fmtDate(today()))) + (y ? ' • ' + esc(y.name) : '') + '</div></div></div>' +
+  const isFri = new Date().getDay() === 5;
+  el.innerHTML = welcomeHtml((isFri ? '🕌 النهارده الجمعة — يوم الأكاديمية (بعد الجمعة لحد العصر)' : 'اليوم ' + esc(fmtDate(today()))) + (y ? ' • ' + esc(y.name) : '')) +
     '<div class="stats-row"><div class="stat-card"><div class="l">حلقاتي</div><div class="v">' + ar(circles.length) + '</div></div>' +
     '<div class="stat-card gold"><div class="l">للتصحيح</div><div class="v">' + ar(pendingTotal) + '</div><div class="s"><a href="#assignments">الواجبات ←</a></div></div>' +
     '<div class="stat-card blue"><div class="l">الاختبار الجاي</div><div class="v" style="font-size:1.05rem">' + (nextExam ? esc(nextExam.name) : '—') + '</div><div class="s">' + (nextExam ? esc(fmtDate(nextExam.exam_date)) : '') + '</div></div>' +
     '<div class="stat-card purple"><div class="l">رسائل جديدة</div><div class="v">' + ar(unread) + '</div><div class="s"><a href="#messages">الرسائل ←</a></div></div></div>' +
     (circles.length ? '<div class="cards">' + cards.join('') + '</div>' : '<div class="card">' + emptyHtml('مفيش حلقات متسجّلة باسمك في العام ده — كلّم الإدارة', '🕌') + '</div>');
-  el.querySelectorAll('[data-c]').forEach(a => a.addEventListener('click', () => { ['att', 'll', 'gr', 'tst'].forEach(k => { App.pageState[k] = App.pageState[k] || {}; App.pageState[k].circle = a.dataset.c; }); }));
+  el.querySelectorAll('[data-c]').forEach(a => a.addEventListener('click', () => { ['att', 'll', 'gr', 'tst', 'tpar'].forEach(k => { App.pageState[k] = App.pageState[k] || {}; App.pageState[k].circle = a.dataset.c; }); }));
 }
 
 /* ─────────── طلابي ─────────── */
@@ -83,7 +88,7 @@ async function pgStudents(el) {
       { h: 'الطالب', f: s => '<a href="#" data-card="' + s.id + '"><b>' + esc(s.full_name) + '</b></a><div class="muted small">' + esc(s.code || '') + '</div>' },
       { h: 'الحضور', cls: 'num', f: s => { const a = ag[s.id] || []; const p = pct(a.filter(x => x.status === 'present' || x.status === 'late').length, a.filter(x => x.status !== 'excused').length); return p == null ? '—' : badge(fmtNum(p) + '٪', p >= 75 ? 'bg-green' : p >= 50 ? 'bg-gold' : 'bg-red') + '<div class="muted small">غياب ' + ar(a.filter(x => x.status === 'absent').length) + '</div>'; } },
       { h: 'متوسط الاختبارات', cls: 'num', f: s => { const g = gg[s.id] || []; const got = g.reduce((t, r) => t + (r.absent ? 0 : Number(r.grade || 0)), 0), mx = g.reduce((t, r) => t + Number(r.max_grade), 0); const p = pct(got, mx); return p == null ? '—' : fmtNum(p) + '٪'; } },
-      { h: 'هاتف الأب', f: s => im[s.id] && im[s.id].father_phone ? '<a href="tel:' + esc(im[s.id].father_phone) + '" dir="ltr">' + esc(im[s.id].father_phone) + '</a>' : '—' },
+      { h: c.has_parents ? 'هاتف ولي الأمر' : 'الهاتف', f: s => { const ph = (c.has_parents && im[s.id] && (im[s.id].father_phone || im[s.id].mother_phone)) || s.phone; return ph ? '<a href="tel:' + esc(ph) + '" dir="ltr">' + esc(ph) + '</a>' : '—'; } },
       { h: '', cls: 'acts', f: s => '<button class="icon-btn" data-card="' + s.id + '" title="الملف">' + ic('eye') + '</button>' }
     ], list, { empty: 'مفيش طلاب', emptyIcon: '👥' });
   };
@@ -108,6 +113,7 @@ boot(['teacher'], () => {
       { id: 'grades', icon: 'edit', label: 'درجات الاختبارات' },
       { id: 'assignments', icon: 'quiz', label: 'الواجبات والاختبارات الإلكترونية' },
       { id: 'students', icon: 'users', label: 'طلابي' },
+      { id: 'parents', icon: 'family', label: 'أولياء الأمور' },
       { id: 'books', icon: 'book', label: 'الكتب' },
       { group: 'التواصل' },
       { id: 'announcements', icon: 'megaphone', label: 'الإعلانات' },
@@ -122,6 +128,7 @@ boot(['teacher'], () => {
       grades: { title: 'درجات الاختبارات', render: withCircles(Mod.grades) },
       assignments: { title: 'الواجبات والاختبارات الإلكترونية', render: withCircles(Mod.assignments) },
       students: { title: 'طلابي', render: pgStudents },
+      parents: { title: 'أولياء الأمور', render: withCircles(Mod.parentsPage) },
       books: { title: 'الكتب', render: async el => { const c = await myCircles(); const lv = uniq(c.map(x => x.level_id)); await Mod.books(el, false, lv.length ? lv : null); } },
       announcements: { title: 'الإعلانات', render: async el => { await Mod.announcements(el, { canPost: true, circles: await myCircles() }); } },
       messages: { title: 'الرسائل', render: Mod.messages },
@@ -129,6 +136,8 @@ boot(['teacher'], () => {
       settings: { title: 'الإعدادات', render: el => Mod.settings(el) }
     }
   });
+  /* «أولياء الأمور» بيظهر بس للمعلم اللي عنده حلقة فيها أولياء أمور */
+  myCircles().then(c => { if (!c.some(x => x.has_parents)) { const b = document.querySelector('.sb-item[data-page="parents"]'); if (b) b.style.display = 'none'; } }).catch(console.warn);
 });
 </script>
 </body>
