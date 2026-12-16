@@ -322,7 +322,8 @@ img,svg,iframe{max-width:100%}
   .msg-wrap{min-height:calc(100vh - 140px)}
 }
 @media (max-width:360px){
-  .tb-year{max-width:84px}
+  .tb-year{max-width:108px;padding:6px 2px;font-size:.74rem}
+  .topbar h1{min-width:0}
   .att-opt{font-size:.78rem}
 }
 @media (display-mode:standalone){

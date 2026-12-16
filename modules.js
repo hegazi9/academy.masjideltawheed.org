@@ -27,11 +27,17 @@ async function gradableSubjects(circle) {
 }
 /* معلم الحلقة أو معلم مشارك فيها (نفس الصلاحيات كاملة) */
 function circleOwner(c) { return !!c && !!ME && (c.teacher_id === ME.id || (c.co_teachers || []).indexOf(ME.id) >= 0); }
-function pickState(key, def) { App.pageState[key] = App.pageState[key] || Object.assign({}, def); return App.pageState[key]; }
+/* حالة الصفحة — أي مفتاح ناقص بياخد القيمة الافتراضية (الروابط السريعة بتحط الحلقة بس) */
+function pickState(key, def) {
+  const s = App.pageState[key] = App.pageState[key] || {};
+  Object.keys(def).forEach(k => { if (s[k] === undefined) s[k] = def[k]; });
+  return s;
+}
 
 /* ═════════════════ الحضور (حاضر • متأخر • غائب • بعذر + ملاحظة) ═════════════════ */
 Mod.attendance = async function (el, circles) {
   const st = pickState('att', { circle: '', date: '', tab: 'day' });
+  if (st.tab !== 'log') st.tab = 'day';
   const year = yearObj();
   if (!year) { el.innerHTML = '<div class="card">' + emptyHtml('أضف العام الدراسي الأول', '📅') + '</div>'; return; }
   if (!circles.length) { el.innerHTML = '<div class="card">' + emptyHtml('مفيش حلقات في العام ده', '🕌') + '</div>'; return; }
@@ -49,7 +55,7 @@ Mod.attendance = async function (el, circles) {
   el.querySelectorAll('.tab').forEach(t => t.onclick = async () => { if (t.dataset.t === st.tab || !await leaveOk()) return; st.tab = t.dataset.t; Mod.attendance(el, circles); });
   el.querySelector('#at-c').onchange = async e => { if (!await leaveOk()) { e.target.value = st.circle; return; } st.circle = e.target.value; Mod.attendance(el, circles); };
   if (st.tab === 'log') return Mod._attLog(el, circles.find(c => c.id === st.circle), year, days);
-  el.querySelector('#at-d').onchange = async e => { if (!await leaveOk()) { e.target.value = st.date; return; } st.date = e.target.value; Mod.attendance(el, circles); };
+  const dSel = el.querySelector('#at-d'); if (dSel) dSel.onchange = async e => { if (!await leaveOk()) { e.target.value = st.date; return; } st.date = e.target.value; Mod.attendance(el, circles); };
   const body = el.querySelector('#at-body');
   const studs = await circleStudents(st.circle);
   if (!studs.length) { body.innerHTML = emptyHtml('مفيش طلاب في الحلقة دي', '👥'); return; }
