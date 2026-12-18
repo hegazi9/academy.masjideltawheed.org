@@ -23,24 +23,25 @@
 <script src="pwa.js"></script>
 <script>
 'use strict';
-/* لوحة الطالب — نسخة مبدئية: الرسائل والإشعارات والإعدادات شغالين • باقي اللوحة في الدفعة الجاية */
+/* لوحة الطالب: الواجبات والاختبارات الإلكترونية • الكتب • الإعلانات • الرسائل • الإشعارات • الإعدادات — (الدرجات والحضور في الدفعة الجاية) */
 async function pgHome(el) {
   const anns = await q(db.from('announcements').select('id,title,body,pinned,created_at').order('pinned', { ascending: false }).order('created_at', { ascending: false }).limit(3)).catch(() => []);
-  el.innerHTML = welcomeHtml() +
+  el.innerHTML = welcomeHtml() + '<div id="hm-asg"></div>' +
     (anns.length ? '<div class="card"><div class="card-head"><h3>' + ic('megaphone') + ' آخر الإعلانات</h3><a class="btn btn-xs btn-outline" href="#announcements">الكل</a></div><div class="card-body">' +
       anns.map(a => '<div class="mini mb" style="' + (a.pinned ? 'border-color:var(--gold);background:var(--gold-pale)' : '') + '"><h4>' + (a.pinned ? '📌 ' : '') + esc(a.title) + '</h4><div style="white-space:pre-wrap">' + esc(a.body) + '</div></div>').join('') + '</div></div>' : '') +
-    '<div class="card"><div class="card-body" style="text-align:center;padding:26px 16px"><div style="font-size:2.2rem">🚧</div>' +
-    '<p class="mt">لوحة الطالب (الواجبات والاختبارات الإلكترونية والدرجات والحضور) قيد الإنشاء — هتتفعّل قريب إن شاء الله.</p>' +
-    '<p class="muted mt">لحد ما تجهز تقدر تستخدم الإعلانات والرسائل والإشعارات وتغيّر كلمة المرور.</p>' +
-    '<div class="row mt" style="justify-content:center"><a class="btn btn-primary" href="#messages">الرسائل</a><a class="btn btn-outline" href="#settings">الإعدادات</a></div></div></div>';
+    '<p class="muted" style="text-align:center">درجات الاختبارات والحضور هيظهروا هنا قريب إن شاء الله.</p>';
+  const box = el.querySelector('#hm-asg');
+  try { await Mod.myAsgHome(box); }
+  catch (e) { console.warn(e); box.innerHTML = '<div class="card"><div class="card-body row between"><span class="muted">تعذّر تحميل الواجبات</span><a class="btn btn-outline btn-sm" href="#assignments">افتح الواجبات</a></div></div>'; }
 }
 boot(['student'], () => {
   App.init({
     subtitle: 'لوحة الطالب', home: 'home',
-    linkMap: { messages: 'messages', announcements: 'announcements' },
+    linkMap: { assignments: 'assignments', messages: 'messages', announcements: 'announcements' },
     onUnread: async () => App.badge('messages', await unreadMessages()),
     nav: [
       { id: 'home', icon: 'home', label: 'الرئيسية' },
+      { id: 'assignments', icon: 'clipboard', label: 'الواجبات والاختبارات' },
       { id: 'books', icon: 'book', label: 'كتبي' },
       { id: 'announcements', icon: 'megaphone', label: 'الإعلانات' },
       { id: 'messages', icon: 'mail', label: 'الرسائل' },
@@ -49,6 +50,7 @@ boot(['student'], () => {
     ],
     pages: {
       home: { title: 'الرئيسية', render: pgHome },
+      assignments: { title: 'الواجبات والاختبارات', render: Mod.myAssignments },
       books: { title: 'كتبي', render: async el => { const r = await q(db.from('students').select('level_id').eq('id', ME.id)); const lv = r[0] && r[0].level_id; await Mod.books(el, false, lv ? [lv] : []); } },
       announcements: { title: 'الإعلانات', render: el => Mod.announcements(el, {}) },
       messages: { title: 'الرسائل', render: Mod.messages },
@@ -56,6 +58,9 @@ boot(['student'], () => {
       settings: { title: 'الإعدادات', render: el => Mod.settings(el) }
     }
   });
+  /* جوه واجب مفتوح: الضغط على «الواجبات» من القايمة يرجّع للقايمة */
+  document.querySelector('.sb-item[data-page="assignments"]').addEventListener('click', () => { if (App.cur === 'assignments') App.refresh(); });
+  if (['home', 'assignments'].indexOf(App.cur) < 0) asgMine().catch(console.warn);   // عدّاد المطلوب في القايمة
 });
 </script>
 </body>

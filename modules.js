@@ -1,5 +1,5 @@
 /* أكاديمية التوحيد العلمية — modules.js: الوحدات المشتركة بين اللوحات
-   الحضور • طلاب الحلقات (إضافة/نقل/حذف) • أولياء الأمور (المعلم) • الدرجات • سجل الدروس • الواجبات والاختبارات الإلكترونية • الكتب • الرسائل • الإعلانات • الإشعارات • بطاقة الطالب
+   الحضور • طلاب الحلقات (إضافة/نقل/حذف) • أولياء الأمور (المعلم) • الدرجات • سجل الدروس • الواجبات والاختبارات الإلكترونية (المعلم + حل الطالب) • الكتب • الرسائل • الإعلانات • الإشعارات • بطاقة الطالب
    • تسميع المتون • المتون ومعايير التقييم (المدير) • إضافة الصفحات الجديدة للوحات (Mod._inject) */
 'use strict';
 const Mod = {};
@@ -390,7 +390,7 @@ Mod.asgEditor = async function (a, kind, circles, done) {
     else if (e.target.closest('[data-addopt]')) { x.options.push(''); draw(); }
     else if (e.target.closest('[data-delopt]')) { const j = +e.target.closest('[data-delopt]').dataset.delopt; if (x.options.length <= 2) return toast('لازم اختيارين على الأقل', 'err'); x.options.splice(j, 1); if (x.answer === j) x.answer = null; else if (x.answer > j) x.answer--; draw(); }
   });
-  body.querySelectorAll('[data-addq]').forEach(b => b.onclick = () => { const t = b.dataset.addq; qs.push({ type: t, text: '', points: t === 'essay' ? 5 : 1, options: t === 'mcq' ? ['', '', ''] : undefined, answer: t === 'tf' ? true : null }); draw(); const cs = qList.querySelectorAll('[data-text]'); if (cs.length) cs[cs.length - 1].focus(); });
+  body.querySelectorAll('[data-addq]').forEach(b => b.onclick = () => { const t = b.dataset.addq; qs.push({ id: 'q' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), type: t, text: '', points: t === 'essay' ? 5 : 1, options: t === 'mcq' ? ['', '', ''] : undefined, answer: t === 'tf' ? true : null }); draw(); const cs = qList.querySelectorAll('[data-text]'); if (cs.length) cs[cs.length - 1].focus(); });
   draw();
   const m = modal({
     title: (a ? 'تعديل ' : '') + (isQuiz ? 'اختبار إلكتروني' : 'واجب') + (a ? ': ' + a.title : ' جديد'), body, wide: true, sticky: true,
@@ -446,6 +446,18 @@ Mod.asgSubmissions = async function (a, circle) {
   };
   draw();
 };
+/* إجابة سؤال + علامة الصح والغلط (للمعلم في التصحيح وللطالب في النتيجة) — من غير key = من غير علامة */
+function asgMark(x, ans, key) {
+  const ok = '<span class="q-ok">✓</span>', bad = '<span class="q-bad">✗</span>', hint = (l, v) => ' <small class="muted">' + l + ': ' + esc(v) + '</small>';
+  const empty = ans == null || ans === ''; let shown = '—', mark = '';
+  if (x.type === 'mcq') { if (!empty) shown = esc((x.options || [])[ans] || ''); if (key != null) mark = !empty && Number(ans) === Number(key) ? ok : bad + hint('الصح', (x.options || [])[key] || ''); }
+  else if (x.type === 'tf') { if (!empty) shown = ans ? 'صح' : 'خطأ'; if (key != null) mark = ans === key ? ok : bad + hint('الصح', key ? 'صح' : 'خطأ'); }
+  else {
+    if (!empty) shown = esc(ans);
+    if (x.type === 'short' && key) { const n = v => normAr(v).replace(/[\s.,،؛:!؟?-]+/g, ''); mark = key.some(v => n(v) && n(v) === n(ans || '')) ? ok : bad + hint('المقبول', key.join(' / ')); }
+  }
+  return { shown, mark, empty };
+}
 Mod.asgGrade = async function (a, s, stud, done) {
   const k = await q(db.from('assignment_keys').select('answers').eq('assignment_id', a.id));
   const keys = (k[0] && k[0].answers) || {};
@@ -454,12 +466,8 @@ Mod.asgGrade = async function (a, s, stud, done) {
   if (a.questions.length) {
     html += a.questions.map((x, i) => {
       const ans = (s.answers || {})[x.id]; const key = keys[x.id];
-      let shown = '—', mark = '';
-      if (x.type === 'mcq') { shown = ans == null ? '—' : esc((x.options || [])[ans] || ''); if (key != null) mark = Number(ans) === Number(key) ? '<span class="q-ok">✓</span>' : '<span class="q-bad">✗</span> <small class="muted">الصح: ' + esc((x.options || [])[key] || '') + '</small>'; }
-      else if (x.type === 'tf') { shown = ans == null ? '—' : ans ? 'صح' : 'خطأ'; mark = ans === key ? '<span class="q-ok">✓</span>' : '<span class="q-bad">✗</span>'; }
-      else shown = esc(ans || '—');
+      const { shown, mark } = asgMark(x, ans, key);
       const isManual = x.type === 'essay' || (x.type === 'short' && !key);
-      if (x.type === 'short' && key) { const ok = (key || []).some(t => normAr(t).replace(/[\s.,،؛:!؟?-]+/g, '') === normAr(ans || '').replace(/[\s.,،؛:!؟?-]+/g, '') && normAr(t)); mark = ok ? '<span class="q-ok">✓</span>' : '<span class="q-bad">✗</span> <small class="muted">المقبول: ' + esc(key.join(' / ')) + '</small>'; }
       return '<div class="q-card"><div class="q-head"><span class="q-num">' + ar(i + 1) + '</span><b class="grow">' + esc(x.text) + '</b><small class="muted">' + ar(x.points) + ' درجة</small></div>' +
         '<div style="white-space:pre-wrap;background:#fff;border-radius:8px;padding:8px;border:1px solid var(--border)">' + shown + '</div><div class="mt">' + mark +
         (isManual ? ' <label class="small">الدرجة: <input class="gr-in" data-m="' + esc(x.id) + '" data-max="' + x.points + '" value="' + esc(manual[x.id] == null ? '' : manual[x.id]) + '" inputmode="decimal"> من ' + ar(x.points) + '</label>' : '') + '</div></div>';
@@ -484,6 +492,289 @@ Mod.asgGrade = async function (a, s, stud, done) {
       }
     }, { label: 'إغلاق', cls: 'btn-outline', close: true }]
   });
+};
+
+/* ═════════════════ الواجبات عند الطالب: القايمة • الحل • النتيجة ═════════════════ */
+const ASG_COLS = 'id,circle_id,subject_id,kind,title,instructions,attachment_path,attachment_name,attachment_url,total_points,open_at,due_at,time_limit_min,allow_late,show_results,status,created_at';
+const ASG_GRACE = 120000;   // السماح بعد الوقت (نفس اللي على السيرفر: دقيقتين)
+function asgCss() {
+  if (document.getElementById('as-css')) return;
+  const s = document.createElement('style'); s.id = 'as-css';
+  s.textContent =
+    '.as-item{display:flex;align-items:center;gap:10px 14px;flex-wrap:wrap;padding:14px;border-bottom:1px solid #eef3ef}.as-item:last-child{border-bottom:none}' +
+    '.as-item .nm{flex:1 1 220px;min-width:0}.as-item .nm b{display:block;color:var(--forest);font-size:.98rem;overflow-wrap:anywhere}' +
+    '.as-meta{display:flex;flex-wrap:wrap;gap:4px 6px;margin-top:5px;font-size:.8rem;color:var(--mid);align-items:center}' +
+    '.as-item .btn{min-height:42px;justify-content:center}' +
+    '.as-txt{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.8}' +
+    '.as-ins{background:#f6faf7;border:1px solid var(--border);border-radius:10px;padding:10px 12px;margin-top:10px}' +
+    '.as-q{border:1.5px solid var(--border);border-radius:12px;padding:12px;margin-bottom:12px;background:#fbfdfc}' +
+    '.as-q .q-t{display:flex;gap:8px;align-items:flex-start;margin-bottom:10px}.as-q .q-t b{flex:1;min-width:0;overflow-wrap:anywhere;white-space:pre-wrap;line-height:1.7}' +
+    '.as-q .q-t small{white-space:nowrap}.as-q .q-num{background:var(--emerald);color:#fff;border-radius:7px;padding:1px 8px;font-weight:800;font-size:.78rem;margin-top:3px}' +
+    '.as-opt{display:flex;align-items:center;gap:10px;padding:10px 12px;min-height:46px;border:1.5px solid var(--border);border-radius:10px;background:#fff;cursor:pointer;margin-bottom:7px;font-weight:500}' +
+    '.as-opt span{flex:1;min-width:0;overflow-wrap:anywhere}.as-opt input{width:19px;height:19px;flex-shrink:0;accent-color:var(--emerald)}' +
+    '.as-opt.on{border-color:var(--jade);background:var(--pale);font-weight:700}.as-opt:focus-within{box-shadow:0 0 0 3px rgba(45,122,80,.15)}' +
+    '.as-tf{display:grid;grid-template-columns:1fr 1fr;gap:8px}.as-tf .as-opt{margin:0}' +
+    '.as-q .inp{width:100%}.as-q textarea.inp,.as-big{min-height:110px;resize:vertical;line-height:1.8}' +
+    '.as-ans{white-space:pre-wrap;overflow-wrap:anywhere;background:#fff;border-radius:8px;padding:8px 10px;border:1px solid var(--border);margin-bottom:6px}' +
+    '.as-time{font-weight:800;font-size:1.05rem;color:var(--emerald);display:inline-flex;align-items:center;gap:5px;font-variant-numeric:tabular-nums}.as-time.low{color:var(--red)}' +
+    '.as-score{font-size:2rem;font-weight:800;color:var(--forest);line-height:1.2}.as-score small{font-size:1rem;color:var(--mid)}' +
+    '.as-note{padding:10px 12px;border-radius:10px;font-size:.88rem;line-height:1.7;background:var(--gold-pale);color:#6b4c00;margin-top:10px}.as-note.red{background:var(--red-pale);color:var(--red)}' +
+    '.as-up{position:relative}.as-up input[type=file]{position:absolute;opacity:0;width:1px;height:1px;pointer-events:none}.as-up label.btn{display:inline-flex;margin:0;min-height:42px;font-size:.86rem;color:var(--emerald)}.as-up input:focus-visible+label{box-shadow:0 0 0 3px rgba(45,122,80,.25)}' +
+    '@media(max-width:900px){.as-item .btn{flex:1 1 100%}}';
+  document.head.appendChild(s);
+}
+function arCount(n, one, two, few, many) { return n === 1 ? one : n === 2 ? two : ar(n) + ' ' + (n % 100 >= 3 && n % 100 <= 10 ? few : many); }
+function minsAr(n) { return arCount(n, 'دقيقة واحدة', 'دقيقتين', 'دقايق', 'دقيقة'); }
+function leftAr(ms) {
+  const m = Math.floor(ms / 60000); if (m < 1) return 'أقل من دقيقة';
+  if (m < 60) return minsAr(m);
+  if (m < 1440) return arCount(Math.floor(m / 60), 'ساعة', 'ساعتين', 'ساعات', 'ساعة');
+  return arCount(Math.floor(m / 1440), 'يوم', 'يومين', 'أيام', 'يوم');
+}
+function asgDue(a) {
+  if (!a.due_at) return 'من غير آخر موعد';
+  const left = new Date(a.due_at).getTime() - Date.now();
+  return 'آخر موعد: ' + DAYS_AR[new Date(a.due_at).getDay()] + ' ' + fmtDT(a.due_at) + (left > 0 ? ' (فاضل ' + leftAr(left) + ')' : '');
+}
+/* حالة الواجب بالنسبة للطالب — tab: todo (مطلوب) / done (السابقة) • can: ينفع يحل أو يعدّل */
+function asgState(a, s) {
+  const now = Date.now(), over = !!a.due_at && now > new Date(a.due_at).getTime();
+  const open = a.status === 'published' && (!over || a.allow_late), quiz = a.kind === 'quiz';
+  if (s && s.status === 'graded') return { tab: 'done', can: false, label: 'اتصحّح', cls: 'bg-green' };
+  if (s && s.status === 'submitted') return { tab: 'done', can: !quiz && open, label: 'اتسلّم — مستني التصحيح', cls: 'bg-blue' };
+  if (s && quiz && a.time_limit_min && now > new Date(s.started_at).getTime() + a.time_limit_min * 60000 + ASG_GRACE) return { tab: 'done', can: false, missed: 'time', label: 'الوقت خلص من غير تسليم', cls: 'bg-red' };
+  if (!open) return { tab: 'done', can: false, missed: a.status === 'closed' ? 'closed' : 'due', label: a.status === 'closed' ? 'اتقفل من غير تسليم' : 'فات الميعاد', cls: 'bg-red' };
+  if (s && quiz) return { tab: 'todo', can: true, started: true, label: 'بدأته ولسه ما سلّمتش', cls: 'bg-gold' };
+  return { tab: 'todo', can: true, late: over, label: over ? 'متأخر — لسه تقدر تسلّم' : 'مطلوب', cls: over ? 'bg-red' : 'bg-gold' };
+}
+function asgGoLabel(a, t) { return t.started ? 'كمّل الاختبار' : a.kind === 'quiz' ? 'ادخل الاختبار' : 'حل الواجب'; }
+function asgMeta(a, t) {
+  return '<div class="as-meta">' + badge(ASG_KIND[a.kind], a.kind === 'quiz' ? 'bg-purple' : 'bg-blue') + (a.subject_id ? badge(subjName(a.subject_id), 'bg-gray') : '') + (t ? badge(t.label, t.cls) : '') +
+    '</div><div class="as-meta"><span>' + esc(asgDue(a)) + '</span><span>• الدرجة ' + ar(a.total_points) + '</span>' + (a.kind === 'quiz' && a.time_limit_min ? '<span>• المدة ' + minsAr(a.time_limit_min) + '</span>' : '') + '</div>';
+}
+/* المسودة: الإجابات بتتحفظ على جهاز الطالب لحد ما يسلّم */
+const AsgDraft = {
+  mem: {},
+  key(id) { return 'aca_asg_' + ME.id + '_' + id; },
+  get(id) { if (this.mem[id]) return this.mem[id]; try { return JSON.parse(localStorage.getItem(this.key(id)) || 'null'); } catch (e) { return null; } },
+  set(id, d) { d.ts = Date.now(); this.mem[id] = d; try { localStorage.setItem(this.key(id), JSON.stringify(d)); } catch (e) { } },
+  clear(id) { delete this.mem[id]; try { localStorage.removeItem(this.key(id)); } catch (e) { } }
+};
+/* صور الموبايل بتتصغّر قبل الرفع (مساحة الموقع محدودة) — أي مشكلة = الملف الأصلي */
+async function shrinkImage(file) {
+  const heic = /hei[cf]$/i.test(file.type) || /\.hei[cf]$/i.test(file.name || '');
+  if (!heic && (!/^image\/(jpeg|png|webp)$/.test(file.type) || file.size < 400 * 1024)) return file;
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error('img')); i.src = url; });
+    const k = Math.min(1, 1800 / Math.max(img.naturalWidth, img.naturalHeight)), c = document.createElement('canvas');
+    c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
+    const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(img, 0, 0, c.width, c.height);
+    const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', .8));
+    if (!blob || (!heic && blob.size >= file.size)) return file;
+    return new File([blob], (file.name || 'صورة').replace(/\.[^.]*$/, '') + '.jpg', { type: 'image/jpeg' });
+  } catch (e) { return file; } finally { URL.revokeObjectURL(url); }
+}
+async function asgMine() {
+  const [list, subs] = await Promise.all([
+    q(db.from('assignments').select(ASG_COLS).neq('status', 'draft').order('created_at', { ascending: false }).limit(200)),
+    q(db.from('submissions').select('id,assignment_id,status,started_at,submitted_at,is_late,score').eq('student_id', ME.id).order('created_at', { ascending: false }).limit(1000))
+  ]);
+  const sm = {}; subs.forEach(s => sm[s.assignment_id] = s);
+  const rows = list.map(a => ({ a, s: sm[a.id], t: asgState(a, sm[a.id]) }));
+  const due = r => r.a.due_at ? new Date(r.a.due_at).getTime() : Infinity;
+  const todo = rows.filter(r => r.t.tab === 'todo').sort((x, y) => (y.t.started ? 1 : 0) - (x.t.started ? 1 : 0) || (due(x) === due(y) ? 0 : due(x) - due(y)));
+  App.badge('assignments', todo.length);
+  return { todo, done: rows.filter(r => r.t.tab === 'done') };
+}
+/* كارت «المطلوب منك» في الرئيسية */
+Mod.myAsgHome = async function (box) {
+  asgCss();
+  const { todo } = await asgMine();
+  if (!document.body.contains(box)) return;
+  box.innerHTML = '<div class="card"><div class="card-head"><h3>' + ic('clipboard') + ' الواجبات المطلوبة ' + (todo.length ? badge(ar(todo.length), 'bg-gold') : '') + '</h3><a class="btn btn-xs btn-outline" href="#assignments">الكل</a></div><div class="card-body p0">' +
+    (todo.length ? todo.slice(0, 3).map(r => '<div class="as-item"><div class="nm"><b>' + esc(r.a.title) + '</b>' + asgMeta(r.a, r.t) + '</div><button class="btn btn-primary" data-go="' + r.a.id + '">' + asgGoLabel(r.a, r.t) + '</button></div>').join('') :
+      '<p class="muted" style="padding:14px">مفيش واجبات مطلوبة منك دلوقتي ✓</p>') + '</div></div>';
+  box.onclick = e => { const b = e.target.closest('[data-go]'); if (b) { App.pageState.myas = { tab: 'todo', open: b.dataset.go }; location.hash = 'assignments'; } };
+};
+Mod._asLive = function () { const k = Mod._asTok = (Mod._asTok || 0) + 1; return () => App.cur === 'assignments' && k === Mod._asTok; };
+Mod.myAssignments = async function (el) {
+  asgCss();
+  const st = pickState('myas', { tab: 'todo', open: null });
+  if (st.open) { const id = st.open; st.open = null; return Mod.asgOpen(el, id); }
+  const live = Mod._asLive();
+  el.innerHTML = loadingHtml();
+  const d = await asgMine(); if (!live()) return;
+  const draw = () => {
+    const list = d[st.tab] || [];
+    el.innerHTML = '<div class="tabs"><button class="tab ' + (st.tab === 'todo' ? 'active' : '') + '" data-t="todo">المطلوب' + (d.todo.length ? ' ' + badge(ar(d.todo.length), 'bg-gold') : '') + '</button><button class="tab ' + (st.tab === 'done' ? 'active' : '') + '" data-t="done">السابقة' + (d.done.length ? ' ' + badge(ar(d.done.length), 'bg-gray') : '') + '</button></div>' +
+      '<div class="card"><div class="card-body p0">' + (list.length ? list.map(r => '<div class="as-item"><div class="nm"><b>' + esc(r.a.title) + '</b>' + asgMeta(r.a, r.t) +
+        (r.s && r.s.status === 'graded' ? '<div class="as-meta"><b style="display:inline">درجتك: ' + ar(r.s.score) + ' من ' + ar(r.a.total_points) + '</b></div>' : '') + '</div>' +
+        '<button class="btn ' + (r.t.tab === 'todo' ? 'btn-primary' : 'btn-outline') + '" data-go="' + r.a.id + '">' + (r.t.tab === 'todo' ? asgGoLabel(r.a, r.t) : r.s && r.s.status === 'graded' ? 'شوف النتيجة' : r.t.missed ? 'التفاصيل' : 'شوف إجابتك') + '</button></div>').join('') :
+        emptyHtml(st.tab === 'todo' ? 'مفيش واجبات مطلوبة منك دلوقتي' : 'لسه ما سلّمتش أي واجب', st.tab === 'todo' ? '✅' : '📝')) + '</div></div>';
+    el.querySelectorAll('.tab').forEach(t => t.onclick = () => { st.tab = t.dataset.t; draw(); });
+    el.querySelector('.card').onclick = e => { const b = e.target.closest('[data-go]'); if (b) Mod.asgOpen(el, b.dataset.go).catch(x => { toast(x.message, 'err'); if (App.cur === 'assignments') Mod.myAssignments(el); }); };
+  };
+  draw();
+};
+/* فتح واجب: مقدمة الاختبار ← الحل ← النتيجة حسب حالته */
+Mod.asgOpen = async function (el, id, edit) {
+  asgCss();
+  const live = Mod._asLive();
+  el.innerHTML = loadingHtml();
+  const [al, sl] = await Promise.all([q(db.from('assignments').select('*').eq('id', id)), q(db.from('submissions').select('*').eq('assignment_id', id).eq('student_id', ME.id))]);
+  if (!live()) return;
+  const a = al[0], s = sl[0] || null;
+  if (!a) { el.innerHTML = '<div class="card">' + emptyHtml('الواجب ده مش متاح — ممكن المعلم يكون مسحه', '📝') + '<div style="text-align:center;padding-bottom:18px"><button class="btn btn-outline" id="as-back">رجوع للواجبات</button></div></div>'; el.querySelector('#as-back').onclick = () => Mod.myAssignments(el); return; }
+  const t = asgState(a, s);
+  window.scrollTo(0, 0);
+  if (t.can && (t.tab === 'todo' || edit)) {
+    if (a.kind !== 'quiz') return Mod._asgSolve(el, a, s, t, null);
+    if (t.started) return Mod._asgBegin(el, a, s, t, live);
+    return Mod._asgIntro(el, a, t, live);
+  }
+  return Mod._asgResult(el, a, s, t, live);
+};
+function asgTopHtml(a, t, noIns) {
+  const url = /^https?:\/\//i.test(a.attachment_url || '') ? a.attachment_url : '';
+  return '<button class="btn btn-ghost btn-sm mb" id="as-back"><span aria-hidden="true">→</span> رجوع للواجبات</button><div class="card"><div class="card-body"><h2 style="font-size:1.15rem;color:var(--forest);overflow-wrap:anywhere">' + esc(a.title) + '</h2>' + asgMeta(a, t) +
+    (!noIns && a.instructions ? '<div class="as-ins as-txt">' + esc(a.instructions) + '</div>' : '') +
+    (!noIns && (a.attachment_path || url) ? '<div class="row mt">' + (a.attachment_path ? '<button class="btn btn-outline btn-sm" id="as-att">' + ic('file') + ' ' + esc(a.attachment_name || 'ملف المعلم') + '</button>' : '') +
+      (url ? '<a class="btn btn-outline btn-sm" target="_blank" rel="noopener noreferrer" href="' + esc(url) + '">' + ic('link') + ' افتح الرابط المرفق</a>' : '') + '</div>' : '');
+}
+function asgTopBind(el, a) {
+  el.querySelector('#as-back').onclick = () => Mod.myAssignments(el);
+  const f = el.querySelector('#as-att'); if (f) f.onclick = () => openFile('attachments', a.attachment_path);
+}
+Mod._asgIntro = function (el, a, t, live) {
+  const n = a.questions.length;
+  el.innerHTML = asgTopHtml(a, t) + '<div class="as-note">' +
+    '• الاختبار ' + arCount(n, 'سؤال واحد', 'سؤالين', 'أسئلة', 'سؤال') + '.<br>' +
+    (a.time_limit_min ? '• أول ما تدوس «ابدأ» العدّاد بيشتغل (' + minsAr(a.time_limit_min) + ') ومابيقفش لو قفلت الصفحة.<br>• لما الوقت يخلص إجاباتك بتتسلّم لوحدها.<br>' : '') +
+    '• التسليم مرة واحدة بس.</div><button class="btn btn-primary mt" id="as-start" style="width:100%;justify-content:center;min-height:46px">ابدأ الاختبار</button></div></div>';
+  asgTopBind(el, a);
+  el.querySelector('#as-start').onclick = async e => {
+    const b = e.currentTarget; b.disabled = true; b.textContent = '⏳ لحظة…';
+    try { await Mod._asgBegin(el, a, null, t, live); } catch (x) { toast(x.message, 'err'); b.disabled = false; b.textContent = 'ابدأ الاختبار'; }
+  };
+};
+/* بداية الاختبار (أو الرجوع له): وقت السيرفر هو اللي بيحسب */
+Mod._asgBegin = async function (el, a, s, t, live) {
+  const r = await rpc('submission_start', { p_assignment: a.id });
+  if (!live()) return;
+  if (r.status !== 'started') return Mod.asgOpen(el, a.id);
+  return Mod._asgSolve(el, a, s, t, { deadline: r.deadline ? new Date(r.deadline).getTime() : null, off: new Date(r.server_now).getTime() - Date.now() });
+};
+Mod._asgSolve = function (el, a, s, t, run) {
+  const quiz = a.kind === 'quiz', qs = a.questions || [];
+  const old = s && s.status === 'submitted' ? s : null, dr = AsgDraft.get(a.id);
+  const useDraft = dr && (!old || dr.ts > new Date(old.submitted_at).getTime());
+  const ans = Object.assign({}, useDraft ? dr.ans : old ? old.answers : {});
+  let text = useDraft ? dr.text || '' : old ? old.text_answer || '' : '';
+  let file = null, up = { file: null }, busy = false, done = false, nextTry = 0;
+  const has = x => { const v = ans[x.id]; return x.type === 'mcq' ? Number.isInteger(v) && v >= 0 && v < (x.options || []).length : x.type === 'tf' ? typeof v === 'boolean' : typeof v === 'string' && !!v.trim(); };
+  const opt = (i, v, on, label) => '<label class="as-opt' + (on ? ' on' : '') + '"><input type="radio" name="aq' + i + '" data-i="' + i + '" data-v="' + v + '"' + (on ? ' checked' : '') + '><span>' + esc(label) + '</span></label>';
+  const qHtml = (x, i) => '<div class="as-q" data-q="' + i + '"><div class="q-t"><span class="q-num">' + ar(i + 1) + '</span><b>' + esc(x.text) + '</b><small class="muted">' + ar(x.points) + ' ' + (x.points >= 3 && x.points <= 10 ? 'درجات' : 'درجة') + '</small></div>' +
+    (x.type === 'mcq' ? (x.options || []).map((o, j) => opt(i, j, ans[x.id] === j, o)).join('') :
+      x.type === 'tf' ? '<div class="as-tf">' + opt(i, 1, ans[x.id] === true, 'صح') + opt(i, 0, ans[x.id] === false, 'خطأ') + '</div>' :
+        x.type === 'short' ? '<input type="text" class="inp" data-i="' + i + '" maxlength="500" placeholder="اكتب إجابتك" aria-label="إجابة السؤال ' + ar(i + 1) + '" value="' + esc(ans[x.id] || '') + '">' :
+          '<textarea class="inp" data-i="' + i + '" maxlength="10000" placeholder="اكتب إجابتك" aria-label="إجابة السؤال ' + ar(i + 1) + '">' + esc(ans[x.id] || '') + '</textarea>') + '</div>';
+  el.innerHTML = asgTopHtml(a, t) +
+    (t.late ? '<div class="as-note red">آخر موعد فات — تقدر تسلّم بس هيتسجّل «متأخر».</div>' : '') + (old ? '<div class="as-note">بتعدّل إجابة سلّمتها قبل كده — لازم تدوس «تسليم» تاني عشان التعديل يوصل.</div>' : '') + '</div></div>' +
+    '<div class="card"><div class="card-body">' + qs.map(qHtml).join('') +
+    (quiz ? '' : '<div class="fld"><label for="as-text">' + (qs.length ? 'ملاحظة للمعلم (اختياري)' : 'إجابتك') + '</label><textarea class="as-big" id="as-text" maxlength="20000" placeholder="اكتب هنا…">' + esc(text) + '</textarea></div>' +
+      '<div class="fld mt as-up"><input type="file" id="as-file"><label class="btn btn-outline" for="as-file">' + ic('upload') + ' ' + (qs.length ? 'صورة أو ملف (اختياري)' : 'أو ارفع صورة / ملف') + '</label><div class="hint" id="as-fh">' + (old && old.attachment_path ? 'الملف الحالي: ' + esc(old.attachment_name || 'ملف') + ' — لو اخترت غيره هيتبدّل' : 'ملف واحد لحد ٢٠ ميجا • تقدر تصوّر الكراسة على طول') + '</div></div>') +
+    '<div class="form-err" id="as-err"></div></div><div class="save-bar"><div class="sum"><span class="as-time" id="as-time" role="timer"></span><span class="muted small" id="as-prog"></span></div><button class="btn btn-primary" id="as-send">' + ic('send') + ' تسليم</button></div></div>';
+  asgTopBind(el, a);
+  const root = el.lastElementChild, btn = root.querySelector('#as-send'), err = root.querySelector('#as-err'), tm = root.querySelector('#as-time');
+  const shown = () => document.body.contains(root);
+  const prog = () => { if (qs.length) root.querySelector('#as-prog').textContent = 'جاوبت ' + ar(qs.filter(has).length) + ' من ' + ar(qs.length); };
+  const save = () => AsgDraft.set(a.id, { ans, text });
+  root.addEventListener('input', e => {
+    const i = e.target.dataset.i;
+    if (i != null) {
+      const x = qs[+i];
+      if (e.target.type === 'radio') { ans[x.id] = x.type === 'tf' ? e.target.dataset.v === '1' : +e.target.dataset.v; e.target.closest('.as-q').querySelectorAll('.as-opt').forEach(o => o.classList.toggle('on', o.contains(e.target))); }
+      else ans[x.id] = e.target.value;
+    } else if (e.target.id === 'as-text') text = e.target.value;
+    else return;
+    err.classList.remove('show'); save(); prog();
+  });
+  const fi = root.querySelector('#as-file');
+  if (fi) fi.onchange = () => { file = fi.files && fi.files[0] || null; err.classList.remove('show'); if (file) root.querySelector('#as-fh').textContent = 'هيتبعت مع التسليم: ' + file.name + (file.size ? ' (' + fmtSize(file.size) + ')' : ''); };
+  const fail = m => { if (shown()) { err.textContent = m; err.classList.add('show'); err.scrollIntoView({ block: 'center' }); } else toast(m, 'err'); };
+  /* missed = السيرفر رفض عشان الوقت: المسودة بتفضل (المعلم ممكن يزوّد المدة) */
+  function finish(msg, type, missed) {
+    done = true; clearInterval(Mod._quizTimer); if (!missed) AsgDraft.clear(a.id);
+    _modals.slice().forEach(m => m.close());
+    toast(msg, type);
+    if (App.cur === 'assignments' && shown()) (missed ? Mod._asgResult(el, a, null, { tab: 'done', can: false, missed, label: 'الوقت خلص من غير تسليم', cls: 'bg-red' }, Mod._asLive()) : Mod.asgOpen(el, a.id)).catch(x => toast(x.message, 'err'));
+    asgMine().catch(console.warn);
+  }
+  async function submit(auto) {
+    if (busy || done) return;
+    const out = {}; qs.forEach(x => { if (has(x)) out[x.id] = typeof ans[x.id] === 'string' ? ans[x.id].trim() : ans[x.id]; });
+    const n = Object.keys(out).length, txt = quiz ? '' : text.trim();
+    if (!auto) {
+      if (!quiz && !n && !txt && !file && !(old && old.attachment_path)) return fail('اكتب إجابتك أو ارفع ملف الأول');
+      const miss = qs.length - n;
+      const msg = (miss ? '⚠️ فاضل ' + arCount(miss, 'سؤال واحد', 'سؤالين', 'أسئلة', 'سؤال') + ' من غير إجابة.<br>' : '') + (quiz ? 'التسليم مرة واحدة ومش هتقدر تعدّل بعده. تسلّم الاختبار؟' : t.late ? 'هيتسجّل «متأخر». تسلّم الواجب؟' : 'تسلّم الواجب؟ تقدر تعدّله لحد ما المعلم يصحّحه' + (a.due_at && !a.allow_late ? ' أو الميعاد يخلص' : '') + '.');
+      if (!await confirmBox(msg, 'تسليم')) return;
+      if (busy || done) return;
+    }
+    busy = true; btn.disabled = true; btn.textContent = '⏳ جاري التسليم…'; err.classList.remove('show');
+    try {
+      let path = old ? old.attachment_path : null, name = old ? old.attachment_name : null;
+      if (file) {
+        if (up.file !== file) { btn.textContent = '⏳ رفع الملف…'; const f = await shrinkImage(file); const p = ME.id + '/' + safeFileName(f.name); await uploadFile('submissions', p, f, 20); up = { file, path: p, name: f.name }; }
+        path = up.path; name = up.name; btn.textContent = '⏳ جاري التسليم…';
+      }
+      const r = await rpc('submission_submit', { p_assignment: a.id, p_answers: out, p_text: txt || null, p_file_path: path, p_file_name: name });
+      if (old && old.attachment_path && old.attachment_path !== path) db.storage.from('submissions').remove([old.attachment_path]);
+      finish((auto ? 'الوقت خلص — ' : '') + (r.status === 'graded' ? 'اتسلّم ✓ درجتك ' + ar(r.score) + ' من ' + ar(r.total) : 'اتسلّم ✓ هيوصلك إشعار لما يتصحّح'), 'ok');
+    } catch (x) {
+      if (/اتصحّح خلاص/.test(x.message) && !quiz) finish('المعلم صحّحه خلاص — التعديل ما اتسجّلش', 'err');
+      else if (/اتسلّم قبل كده|اتصحّح خلاص/.test(x.message)) finish('اتسلّم ✓', 'ok');   // المحاولة الأولى وصلت والرد ضاع
+      else if (quiz && /وقت الاختبار خلص|الميعاد خلص|مش متاح ليك/.test(x.message)) finish(x.message, 'err', /وقت الاختبار/.test(x.message) ? 'time' : /الميعاد/.test(x.message) ? 'due' : 'closed');
+      else { nextTry = Date.now() + 8000; fail(x.message + (quiz ? ' — إجاباتك محفوظة على جهازك' : '')); }
+    } finally { busy = false; btn.disabled = false; btn.innerHTML = ic('send') + ' تسليم'; }
+  }
+  btn.onclick = () => submit(false);
+  clearInterval(Mod._quizTimer);
+  if (run && run.deadline) {
+    const tick = () => {
+      if (done) return clearInterval(Mod._quizTimer);
+      const left = Math.max(0, Math.ceil((run.deadline - Date.now() - run.off) / 1000));
+      if (left < 86400) { const z = v => String(v).padStart(2, '0'), h = Math.floor(left / 3600); tm.innerHTML = ic('clock') + '<span dir="ltr">' + ar((h ? h + ':' : '') + z(Math.floor(left % 3600 / 60)) + ':' + z(left % 60)) + '</span>'; tm.classList.toggle('low', left <= 60); }
+      if (!left && Date.now() >= nextTry) submit(true);
+    };
+    Mod._quizTimer = setInterval(tick, 1000); tick();
+  }
+  prog();
+};
+Mod._asgResult = async function (el, a, s, t, live) {
+  const sent = s && s.status !== 'started';
+  const keys = sent && a.questions.length ? (await rpc('assignment_review', { p_assignment: a.id })).keys : null;
+  if (!live()) return;
+  const graded = sent && s.status === 'graded', man = sent ? s.manual_scores || {} : {};
+  const why = { time: 'وقت الاختبار خلص قبل ما تسلّم.', due: 'آخر موعد خلص من غير ما تسلّم.', closed: 'المعلم قفل التسليم وإنت ما سلّمتش.' }[t.missed];
+  el.innerHTML = asgTopHtml(a, t, t.missed && a.kind === 'quiz') +
+    (graded ? '<div class="mt"><div class="muted small">درجتك</div><div class="as-score">' + ar(s.score) + ' <small>من ' + ar(a.total_points) + '</small></div><div class="bar mt"><i style="width:' + Math.min(100, pct(Number(s.score), Number(a.total_points)) || 0) + '%"></i></div></div>' : '') +
+    (sent ? '<div class="muted small mt">سلّمته ' + esc(fmtDT(s.submitted_at)) + (s.is_late ? ' ' + badge('متأخر', 'bg-red') : '') + '</div>' : '') +
+    (s && s.feedback ? '<div class="as-ins"><b>ملاحظة المعلم</b><div class="as-txt">' + esc(s.feedback) + '</div></div>' : '') +
+    (why ? '<div class="as-note red">' + why + ' كلّم معلمك لو محتاج فرصة تانية.</div><a class="btn btn-outline mt" href="#messages">' + ic('mail') + ' الرسائل</a>' : '') +
+    (t.can ? '<button class="btn btn-outline mt" id="as-edit">' + ic('edit') + ' عدّل إجابتك</button>' : '') + '</div></div>' +
+    (sent ? '<div class="card"><div class="card-head"><h3>إجاباتك</h3></div><div class="card-body">' +
+      (a.questions.length && !keys && a.show_results && !graded ? '<div class="as-note mb" style="margin-top:0">الإجابات الصح هتظهر هنا بعد التصحيح' + (a.due_at ? ' أو بعد آخر موعد' : '') + '.</div>' : '') +
+      a.questions.map((x, i) => {
+        const r = asgMark(x, (s.answers || {})[x.id], keys ? keys[x.id] : null);
+        return '<div class="as-q"><div class="q-t"><span class="q-num">' + ar(i + 1) + '</span><b>' + esc(x.text) + '</b></div><div class="as-ans">' + (r.empty ? '<span class="muted">ما جاوبتش</span>' : r.shown) + '</div>' + r.mark +
+          (graded && man[x.id] != null ? '<div class="small">درجة السؤال: <b>' + ar(man[x.id]) + '</b> من ' + ar(x.points) + '</div>' : '') + '</div>';
+      }).join('') + (s.text_answer ? '<div class="as-ans">' + esc(s.text_answer) + '</div>' : '') +
+      (s.attachment_path ? '<button class="btn btn-outline btn-sm" id="as-mine">' + ic('file') + ' ' + esc(s.attachment_name || 'ملفك') + '</button>' : '') + '</div></div>' : '');
+  asgTopBind(el, a);
+  const ed = el.querySelector('#as-edit'); if (ed) ed.onclick = () => Mod.asgOpen(el, a.id, true).catch(x => toast(x.message, 'err'));
+  const mf = el.querySelector('#as-mine'); if (mf) mf.onclick = () => openFile('submissions', s.attachment_path);
 };
 
 /* ═════════════════ الكتب (مكتبة بالأغلفة — ملفات أو لينكات Google Drive) ═════════════════ */
