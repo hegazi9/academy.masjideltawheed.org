@@ -66,15 +66,15 @@ async function pgHome(el) {
     '</div><div class="grid-2"><div class="card"><div class="card-head"><h3>' + ic('layers') + ' الطلاب حسب المستوى</h3></div><div class="card-body p0">' +
     tableHtml([{ h: 'المستوى', f: r => esc(r.level) }, { h: 'القسم', f: r => badge(r.section, r.scode === 'girls' ? 'bg-purple' : 'bg-blue') }, { h: 'الطلاب', cls: 'num', f: r => '<b>' + ar(r.n) + '</b>' }, { h: 'من غير حلقة', cls: 'num', f: r => r.no_circle ? badge(ar(r.no_circle), 'bg-gold') : '—' }], byLevel, { empty: 'لسه مفيش طلاب' }) +
     '</div></div><div class="card"><div class="card-head"><h3>' + ic('calendar') + ' الاختبارات</h3><a class="btn btn-sm btn-outline" href="#results">النتائج</a></div><div class="card-body">' +
-    (ov.next_exam ? '<div class="mini mb"><h4>📝 الاختبار الجاي: ' + esc(ov.next_exam.name) + '</h4><div class="muted">' + esc(fmtDate(ov.next_exam.date)) + ' — بعد ' + ar(Math.max(0, Math.round((parseISO(ov.next_exam.date) - parseISO(today())) / 86400000))) + ' يوم</div></div>' : '<div class="muted mb">مفيش اختبار جاي متسجّل</div>') +
+    (ov.next_exam ? '<div class="mini mb"><h4>📝 الاختبار الجاي: ' + esc(ov.next_exam.name) + '</h4><div class="muted">' + esc(fmtDate(ov.next_exam.date)) + (hijriDate(ov.next_exam.date) ? ' • ' + esc(hijriDate(ov.next_exam.date)) : '') + ' — ' + esc(untilAr(ov.next_exam.date)) + '</div><a href="#exams" class="small">كل المواعيد ←</a></div>' : '<div class="muted mb">مفيش اختبار جاي متسجّل</div>') +
     (ov.unpublished ? '<div class="mini" style="border-color:var(--gold)"><h4>⏳ ' + ar(ov.unpublished) + ' اختبار نتيجته لسه ما اتنشرتش</h4><a href="#results" class="small">انشر النتيجة ←</a></div>' : '') +
     '</div></div></div>';
 }
 
 /* ─────────── الأعوام الدراسية والاختبارات ─────────── */
 async function pgYears(el) {
-  const exams = await q(db.from('exams').select('*').order('exam_date'));
-  el.innerHTML = '<div class="row between mb"><p class="muted">العام الدراسي بيبدأ نص أكتوبر وبيخلص قبل العام الجاي • الاختبار الموحّد للأكاديمية كل شهرين تقريباً</p><button class="btn btn-primary" id="y-add">' + ic('plus') + ' عام دراسي جديد</button></div>' +
+  const exams = await q(db.from('exams').select('*').is('circle_id', null).order('exam_date'));
+  el.innerHTML = '<div class="row between mb"><p class="muted">العام الدراسي بيبدأ نص أكتوبر وبيخلص قبل العام الجاي • الاختبار الموحّد للأكاديمية كل شهرين تقريباً • كل حلقة بتحدد مواد الاختبار والدرجة النهائية من «الدرجات»</p><button class="btn btn-primary" id="y-add">' + ic('plus') + ' عام دراسي جديد</button></div>' +
     (REF.years.length ? REF.years.map(y => {
       const ex = exams.filter(x => x.year_id === y.id);
       return '<div class="card"><div class="card-head"><h3>' + ic('calendar') + ' ' + esc(y.name) + ' ' + (y.id === REF.curYear ? badge('الحالي', 'bg-green') : '') + '</h3><div class="row">' +
@@ -84,7 +84,8 @@ async function pgYears(el) {
         tableHtml([
           { h: '#', cls: 'num', f: (x, i) => ar(i + 1) },
           { h: 'الاختبار', f: x => '<b>' + esc(x.name) + '</b>' },
-          { h: 'التاريخ', f: x => esc(fmtDate(x.exam_date)) + (x.exam_date < today() ? '' : ' ' + badge('جاي', 'bg-blue')) },
+          { h: 'التاريخ', f: x => '<span style="white-space:nowrap">' + esc(fmtDate(x.exam_date)) + '</span>' + (x.exam_date < today() ? '' : ' ' + badge('جاي', 'bg-blue')) + (hijriDate(x.exam_date) ? '<div class="muted small">' + esc(hijriDate(x.exam_date)) + '</div>' : '') },
+          { h: 'المتخلفين', f: x => makeupEnd(x) ? '<span class="small" style="white-space:nowrap">' + arCount(Number(x.makeup_days), 'يوم', 'يومين', 'أيام', 'يوم') + ' — لحد ' + esc(fmtDate(makeupEnd(x), false)) + '</span>' : '—' },
           { h: 'الوزن', cls: 'num', f: x => ar(x.weight) },
           { h: 'النتيجة', f: x => x.results_published ? badge('منشورة', 'bg-green') : badge('مش منشورة', 'bg-gray') },
           { h: '', cls: 'acts', f: x => '<button class="icon-btn" data-ex="' + x.id + '">' + ic('edit') + '</button><button class="icon-btn" data-dx="' + x.id + '">' + ic('trash') + '</button>' }
@@ -121,10 +122,13 @@ async function pgYears(el) {
         { k: 'name', l: 'الاسم', v: x ? x.name : (names[n] || 'اختبار ' + (n + 1)), req: true },
         { k: 'exam_date', l: 'التاريخ', t: 'date', v: x ? x.exam_date : '', req: true, hint: 'اليوم الموحّد للأكاديمية كلها' },
         { k: 'weight', l: 'الوزن في المعدل السنوي', t: 'number', v: x ? x.weight : 1, hint: 'مثلاً اختبار آخر السنة = ٢' },
-        { k: 'notes', l: 'ملاحظات', t: 'textarea', v: x && x.notes, full: true }
+        { k: 'makeup_days', l: 'أيام اختبار المتخلفين', t: 'number', v: x ? x.makeup_days : 5, hint: 'بعد يوم الاختبار للي غاب • ٠ = مفيش' },
+        { k: 'notes', l: 'ملاحظات (بتظهر في المواعيد)', t: 'textarea', v: x && x.notes, full: true, ph: 'مثلاً: من ١٢:٣٠ لـ ١:٣٠ ظهرًا' }
       ],
       onSubmit: async v => {
-        const row = { year_id: yid, name: v.name, exam_date: v.exam_date, weight: v.weight || 1, notes: v.notes || null };
+        const mk = v.makeup_days == null ? 5 : v.makeup_days;
+        if (!Number.isInteger(mk) || mk < 0 || mk > 30) throw new Error('أيام اختبار المتخلفين رقم من ٠ لـ ٣٠');
+        const row = { year_id: yid, name: v.name, exam_date: v.exam_date, weight: v.weight || 1, makeup_days: mk, notes: v.notes || null };
         const r = x ? await q(db.from('exams').update(row).eq('id', x.id).select('id')) : await q(db.from('exams').insert(row).select('id'));
         if (!r.length) throw new Error('ما اتحفظش');
         toast('اتحفظ ✓', 'ok'); App.refresh();
@@ -636,23 +640,32 @@ function staffForm(u, role) {
 async function pgResults(el) {
   if (needYear(el)) return;
   const y = yearObj();
-  const [exams, circles, enr] = await Promise.all([yearExams(y.id), Adm.circles(y.id), Adm.enroll(y.id)]);
+  const [exams, circles, enr] = await Promise.all([q(db.from('exams').select('*').eq('year_id', y.id).order('exam_date').order('created_at')), Adm.circles(y.id), Adm.enroll(y.id)]);
   if (!exams.length) { el.innerHTML = '<div class="card">' + emptyHtml('مفيش اختبارات في ' + y.name + ' — أضفها من «الأعوام الدراسية»', '📝') + '</div>'; return; }
-  const grades = await selectAll(() => db.from('exam_grades').select('exam_id,student_id,subject_id,grade,max_grade,absent').in('exam_id', exams.map(x => x.id)).order('id'));
+  const [grades, setup] = await Promise.all([
+    selectAll(() => db.from('exam_grades').select('exam_id,student_id,subject_id,grade,max_grade,absent').in('exam_id', exams.map(x => x.id)).order('id')),
+    selectAll(() => db.from('exam_subjects').select('id,exam_id,circle_id,subject_id').in('exam_id', exams.map(x => x.id)).order('id'))
+  ]);
   const em = {}; enr.forEach(e => em[e.student_id] = e);
-  const expected = enr.filter(e => e.status !== 'withdrawn').reduce((s, e) => s + levelSubjects(e.level_id).length, 0);
+  const active = enr.filter(e => e.status !== 'withdrawn' && e.circle_id);
+  const cmap = {}; circles.forEach(c => cmap[c.id] = c);
+  const nCircles = circles.filter(c => c.is_active !== false).length;
+  /* المتوقع = كل طالب × المواد اللي حلقته حددتها للاختبار ده */
+  const expOf = x => { const per = {}; setup.forEach(r => { if (r.exam_id === x.id) per[r.circle_id] = (per[r.circle_id] || 0) + 1; }); return active.reduce((t, e) => t + (per[e.circle_id] || 0), 0); };
+  const setOf = x => uniq(setup.filter(r => r.exam_id === x.id).map(r => r.circle_id)).length;
   el.innerHTML = '<div class="card"><div class="card-head"><h3>' + ic('chart') + ' اختبارات ' + esc(y.name) + '</h3></div><div class="card-body p0">' +
     tableHtml([
-      { h: 'الاختبار', f: x => '<b>' + esc(x.name) + '</b><div class="muted small">' + esc(fmtDate(x.exam_date)) + '</div>' },
-      { h: 'الدرجات المتسجّلة', f: x => { const n = grades.filter(g => g.exam_id === x.id).length; const p = pct(n, expected); return ar(n) + ' من ' + ar(expected) + (p != null ? '<div class="bar" style="width:120px"><i style="width:' + Math.min(100, p) + '%"></i></div>' : ''); } },
+      { h: 'الاختبار', f: x => '<b>' + esc(x.name) + '</b>' + (x.circle_id ? ' ' + badge(cmap[x.circle_id] ? cmap[x.circle_id].name : 'اختبار حلقة', 'bg-purple') : '') + '<div class="muted small">' + esc(fmtDate(x.exam_date)) + (hijriDate(x.exam_date) ? ' • ' + esc(hijriDate(x.exam_date)) : '') + '</div>' },
+      { h: 'المواد المحددة', f: x => x.circle_id ? (setOf(x) ? badge('محددة', 'bg-green') : badge('لسه', 'bg-gold')) : ar(setOf(x)) + ' من ' + ar(nCircles) + ' حلقة' },
+      { h: 'الدرجات المتسجّلة', f: x => { const n = grades.filter(g => g.exam_id === x.id).length, ex = expOf(x); const p = pct(n, ex); return ar(n) + ' من ' + ar(ex) + (p != null ? '<div class="bar" style="width:120px"><i style="width:' + Math.min(100, p) + '%"></i></div>' : ''); } },
       { h: 'متوسط الأكاديمية', cls: 'num', f: x => { const g = grades.filter(r => r.exam_id === x.id); const got = g.reduce((s, r) => s + (r.absent ? 0 : Number(r.grade || 0)), 0), mx = g.reduce((s, r) => s + Number(r.max_grade), 0); const p = pct(got, mx); return p == null ? '—' : fmtNum(p) + '٪'; } },
       { h: 'النتيجة', f: x => x.results_published ? badge('منشورة للطلاب وأولياء الأمور', 'bg-green') : x.exam_date > today() ? badge('لسه ما جاش', 'bg-blue') : badge('مش منشورة', 'bg-gold') },
       { h: '', cls: 'acts', f: x => '<button class="btn btn-xs btn-outline" data-v="' + x.id + '">' + ic('chart') + ' النتائج</button> ' + (x.results_published ? '<button class="btn btn-xs btn-ghost" data-un="' + x.id + '">إلغاء النشر</button>' : x.exam_date <= today() ? '<button class="btn btn-xs btn-primary" data-pub="' + x.id + '">نشر النتيجة</button>' : '') }
-    ], exams) + '</div></div><p class="muted">💡 نشر النتيجة = الطلاب وأولياء الأمور يشوفوا الدرجات ويوصلهم إشعار • بعد النشر المعلم مايقدرش يعدّل (المدير بس).</p>';
+    ], exams) + '</div></div><p class="muted">💡 نشر النتيجة = الطلاب وأولياء الأمور يشوفوا الدرجات ويوصلهم إشعار • بعد النشر المعلم مايقدرش يعدّل (المدير بس) • «الدرجات المتسجّلة» محسوبة على المواد اللي كل حلقة حددتها • البنفسجي = اختبار خاص بحلقة (المعلم عمله ويقدر ينشره).</p>';
   el.onclick = async e => {
     const b = e.target.closest('button'); if (!b) return;
     const x = exams.find(z => z.id === (b.dataset.v || b.dataset.pub || b.dataset.un)); if (!x) return;
-    if (b.dataset.pub) { const n = grades.filter(g => g.exam_id === x.id).length; if (!await confirmBox('نشر نتيجة «' + esc(x.name) + '»؟<br>متسجّل ' + ar(n) + ' من ' + ar(expected) + ' درجة.', 'نشر')) return; try { await rpc('exam_publish', { p_exam: x.id, p_on: true }); toast('اتنشرت ✓', 'ok'); App.refresh(); } catch (er) { toast(er.message, 'err'); } }
+    if (b.dataset.pub) { const n = grades.filter(g => g.exam_id === x.id).length; if (!await confirmBox('نشر نتيجة «' + esc(x.name) + '»؟<br>متسجّل ' + ar(n) + ' من ' + ar(expOf(x)) + ' درجة' + (x.circle_id ? '' : ' • ' + ar(setOf(x)) + ' من ' + ar(nCircles) + ' حلقة حددت موادها') + '.', 'نشر')) return; try { await rpc('exam_publish', { p_exam: x.id, p_on: true }); toast('اتنشرت ✓', 'ok'); App.refresh(); } catch (er) { toast(er.message, 'err'); } }
     if (b.dataset.un) { if (!await confirmBox('إلغاء نشر النتيجة؟ (الطلاب مش هيشوفوها)', 'إلغاء النشر', true)) return; try { await rpc('exam_publish', { p_exam: x.id, p_on: false }); toast('اتلغى النشر', 'ok'); App.refresh(); } catch (er) { toast(er.message, 'err'); } }
     if (b.dataset.v) examResults(x, grades.filter(g => g.exam_id === x.id), circles, em);
   };

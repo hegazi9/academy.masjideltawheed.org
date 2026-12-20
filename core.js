@@ -315,21 +315,31 @@ async function secureLogout() {
 function showSetup() {
   document.body.innerHTML = '<div class="setup-box"><h2 class="amiri">أكاديمية التوحيد العلمية</h2><p class="mt">⚙️ الموقع لسه ما اتربطش بقاعدة البيانات.</p><p class="muted mt">ملف <b>config.js</b> محتاج رابط المشروع والمفتاح العام (anon key) من Supabase.</p></div>';
 }
+/* كلمة المرور بنفس طريقة صفحة الدخول بالظبط (login.html → loginPassword):
+   الحروف الخفية بتتشال للكل • الطالب وولي الأمر: الأرقام العربي ← إنجليزي ومن غير مسافات */
+const _INVIS_RE = /[\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF\u061C]/g;
+function isCodeRole(role) { return role === 'student' || role === 'parent'; }
+function loginPass(v, role) {
+  const p = String(v == null ? '' : v).replace(_INVIS_RE, '').replace(/\u00A0/g, ' ');
+  return isCodeRole(role) ? en(p).replace(/\s+/g, '') : p;
+}
 function changeMyPassword() {
+  const code = isCodeRole(ME && ME.role);
   formModal({
     title: 'تغيير كلمة المرور',
     fields: [
-      { k: 'cur', l: 'كلمة المرور الحالية', t: 'password', req: true, full: true },
-      { k: 'p1', l: 'كلمة المرور الجديدة', t: 'password', req: true, hint: '٨ حروف على الأقل' },
-      { k: 'p2', l: 'تأكيد كلمة المرور', t: 'password', req: true }
+      { k: 'cur', l: 'كلمة المرور الحالية', t: 'password', req: true, full: true, attrs: 'autocomplete="current-password"' },
+      { k: 'p1', l: 'كلمة المرور الجديدة', t: 'password', req: true, hint: code ? '٨ حروف أو أرقام على الأقل — الأرقام بس أسهل في الدخول من الموبايل' : '٨ حروف على الأقل', attrs: 'autocomplete="new-password"' },
+      { k: 'p2', l: 'تأكيد كلمة المرور', t: 'password', req: true, attrs: 'autocomplete="new-password"' }
     ],
     onSubmit: async v => {
-      if (v.p1.length < 8) throw new Error('كلمة المرور الجديدة ٨ حروف على الأقل');
-      if (v.p1 !== v.p2) throw new Error('التأكيد مش مطابق');
+      const cur = loginPass(v.cur, ME.role), p1 = loginPass(v.p1, ME.role), p2 = loginPass(v.p2, ME.role);
+      if (p1.length < 8) throw new Error('كلمة المرور الجديدة ٨ حروف على الأقل');
+      if (p1 !== p2) throw new Error('التأكيد مش مطابق');
       const s = await db.auth.getSession(); const email = s.data.session.user.email;
-      const chk = await db.auth.signInWithPassword({ email, password: v.cur });
+      const chk = await db.auth.signInWithPassword({ email, password: cur });
       if (chk.error) throw new Error('كلمة المرور الحالية غلط');
-      const r = await db.auth.updateUser({ password: v.p1 });
+      const r = await db.auth.updateUser({ password: p1 });
       if (r.error) throw new Error(errMsg(r.error));
       toast('اتغيّرت كلمة المرور ✓', 'ok');
     }

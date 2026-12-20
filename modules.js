@@ -1,8 +1,9 @@
 /* أكاديمية التوحيد العلمية — modules.js: الوحدات المشتركة بين اللوحات
    الحضور • طلاب الحلقات (إضافة/نقل/حذف) • أولياء الأمور (المعلم) • الدرجات • سجل الدروس • الواجبات والاختبارات الإلكترونية (المعلم + حل الطالب) • الكتب • الرسائل • الإعلانات • الإشعارات • بطاقة الطالب
-   • تسميع المتون • المتون ومعايير التقييم (المدير) • إضافة الصفحات الجديدة للوحات (Mod._inject) */
+   • تسميع المتون • المتون ومعايير التقييم (المدير) • مواعيد الاختبارات (ميلادي + هجري) • إضافة الصفحات الجديدة للوحات (Mod._inject) */
 'use strict';
 const Mod = {};
+NTF_ICON.exam_new = '🗓️';
 
 /* ── طلاب حلقة (من القيد) ── */
 async function circleStudents(circleId) {
@@ -16,7 +17,25 @@ async function circleStudents(circleId) {
 }
 function circleLabel(c) { return c.name + ' — ' + levelName(c.level_id) + ' • ' + secName(c.section_id).replace('قسم ', ''); }
 function circleOpts(circles) { return circles.map(c => ({ v: c.id, t: circleLabel(c) })); }
-async function yearExams(yearId) { return yearId ? q(db.from('exams').select('*').eq('year_id', yearId).order('exam_date')) : []; }
+/* الاختبارات الموحّدة للأكاديمية بس (اختبارات الحلقات مش هنا) */
+async function yearExams(yearId) { return yearId ? q(db.from('exams').select('*').eq('year_id', yearId).is('circle_id', null).order('exam_date')) : []; }
+/* الاختبارات الموحّدة + اختبارات حلقة معينة */
+async function circleExams(yearId, circleId) {
+  if (!yearId) return [];
+  return q(db.from('exams').select('*').eq('year_id', yearId).or('circle_id.is.null,circle_id.eq.' + circleId).order('exam_date').order('created_at'));
+}
+/* التاريخ الهجري (تقويم أم القرى) — المتصفح اللي مابيدعموش = فاضي */
+const HIJRI_FMT = (() => {
+  try { const f = new Intl.DateTimeFormat('ar-EG-u-ca-islamic-umalqura-nu-arab', { day: 'numeric', month: 'long', year: 'numeric' }); return /^islamic/.test(f.resolvedOptions().calendar) ? f : null; }
+  catch (e) { return null; }
+})();
+function hijriDate(iso) { if (!HIJRI_FMT || !iso) return ''; const d = parseISO(iso); d.setHours(12); try { return HIJRI_FMT.format(d).replace(/\s*هـ\s*$/, '') + 'هـ'; } catch (e) { return ''; } }
+const MONTHS_AR = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
+function daysUntil(iso) { return Math.round((parseISO(iso) - parseISO(today())) / 86400000); }
+function untilAr(iso) { const n = daysUntil(iso); return n < 0 ? '' : n === 0 ? 'النهارده' : n === 1 ? 'بكرة' : 'بعد ' + arCount(n, 'يوم', 'يومين', 'أيام', 'يوم'); }
+function addDaysISO(iso, n) { const d = parseISO(iso); d.setDate(d.getDate() + n); return localISO(d); }
+/* آخر يوم في فترة اختبار المتخلفين (الاختبار الموحّد بس) */
+function makeupEnd(x) { return x && !x.circle_id && Number(x.makeup_days) > 0 ? addDaysISO(x.exam_date, Number(x.makeup_days)) : null; }
 /* المواد اللي المستخدم يقدر يسجّل فيها لحلقة */
 async function gradableSubjects(circle) {
   const subs = levelSubjects(circle.level_id);
@@ -142,48 +161,221 @@ Mod._attLog = async function (el, circle, year, days) {
     }).join('') + '</tbody></table></div><p class="muted" style="padding:10px 14px">✓ حاضر • ⏰ متأخر • ✗ غائب • ع بعذر (مش محسوب في النسبة)</p>';
 };
 
-/* ═════════════════ الدرجات ═════════════════ */
+/* ═════════════════ الدرجات: كل حلقة بتحدد مواد الاختبار والدرجة النهائية • اختبارات الحلقة (المعلم) ═════════════════ */
+function grCss() {
+  if (document.getElementById('gr-css')) return;
+  const s = document.createElement('style'); s.id = 'gr-css';
+  s.textContent =
+    '.gr-info{padding:12px 14px;border-bottom:1px solid var(--border);background:#fafcfb}' +
+    '.gr-info .t{display:flex;align-items:center;gap:6px;flex-wrap:wrap}.gr-info .t b{font-size:1rem;color:var(--forest);overflow-wrap:anywhere}' +
+    '.gr-when{display:flex;flex-wrap:wrap;gap:4px 12px;margin-top:6px;font-size:.84rem;color:var(--mid)}.gr-when .hj{color:var(--emerald);font-weight:700}' +
+    '.gr-note{font-size:.8rem;margin-top:6px;line-height:1.7}' +
+    '.gr-acts2{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}' +
+    '.gr-setup{display:flex;align-items:center;flex-wrap:wrap;gap:6px;padding:10px 14px;border-bottom:1px solid var(--border)}' +
+    '.gr-chip{display:inline-flex;align-items:center;gap:4px;padding:4px 10px;border-radius:99px;background:var(--pale);border:1px solid var(--border);font-size:.8rem;font-weight:700;color:var(--emerald)}.gr-chip small{color:var(--mid);font-weight:500}' +
+    '.gr-prompt{padding:26px 16px;text-align:center}.gr-prompt p{margin:8px auto 14px;max-width:480px;line-height:1.8;color:var(--mid)}' +
+    '.es-list{display:flex;flex-direction:column;gap:6px}' +
+    '.es-row{display:flex;align-items:center;gap:10px;padding:8px 10px;border:1.5px solid var(--border);border-radius:10px;background:#fff;cursor:pointer;min-height:46px}' +
+    '.es-row.on{border-color:var(--jade);background:var(--pale)}.es-row input[type=checkbox]{width:19px;height:19px;flex-shrink:0;accent-color:var(--emerald)}' +
+    '.es-row .nm{flex:1;min-width:0;font-weight:600;overflow-wrap:anywhere}.es-row .mx{display:flex;align-items:center;gap:5px;font-size:.82rem;color:var(--mid);white-space:nowrap}' +
+    '.es-row .mx input,.es-fill input{width:70px;text-align:center;font-weight:700;padding:6px;border:1.5px solid var(--border);border-radius:8px;font-family:inherit}' +
+    '.es-fill{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:10px;font-size:.84rem;color:var(--mid)}' +
+    '@media(max-width:900px){.es-row .mx input,.es-fill input{font-size:16px}}';
+  document.head.appendChild(s);
+}
+/* اختيار مواد الاختبار + الدرجة النهائية لكل مادة — cur = { subject_id: الدرجة النهائية } */
+function esPickerHtml(subs, cur) {
+  return '<div class="es-fill"><span>نفس الدرجة النهائية لكل المواد المعلَّمة:</span><input data-fill inputmode="decimal" placeholder="مثلاً ٢٠" aria-label="الدرجة النهائية لكل المواد"><button type="button" class="btn btn-xs btn-outline" data-fillgo>تطبيق</button></div>' +
+    '<div class="es-list">' + subs.map(s => {
+      const on = cur[s.id] != null;
+      return '<label class="es-row' + (on ? ' on' : '') + '"><input type="checkbox" data-s="' + s.id + '"' + (on ? ' checked' : '') + '><span class="nm">' + esc(s.name) + '</span>' +
+        '<span class="mx">من <input data-m="' + s.id + '" inputmode="decimal" value="' + (on ? esc(ar(cur[s.id])) : '') + '" placeholder="—" aria-label="الدرجة النهائية — ' + esc(s.name) + '"></span></label>';
+    }).join('') + '</div>';
+}
+function esPickerBind(root) {
+  root.addEventListener('change', e => {
+    const c = e.target.closest('[data-s]'); if (!c) return;
+    const row = c.closest('.es-row'); row.classList.toggle('on', c.checked);
+    if (c.checked) { const m = row.querySelector('[data-m]'); if (!m.value.trim()) m.focus(); }
+  });
+  root.addEventListener('input', e => {
+    const m = e.target.closest('[data-m]'); if (!m) return;
+    const c = m.closest('.es-row').querySelector('[data-s]');
+    if (m.value.trim() && !c.checked) { c.checked = true; c.closest('.es-row').classList.add('on'); }
+  });
+  root.addEventListener('click', e => {
+    if (!e.target.closest('[data-fillgo]')) return;
+    const v = num(root.querySelector('[data-fill]').value);
+    if (v == null || isNaN(v) || v <= 0 || v > 1000) return toast('اكتب الدرجة النهائية الأول (رقم أكبر من صفر)', 'err');
+    let n = 0; root.querySelectorAll('.es-row').forEach(r => { if (r.querySelector('[data-s]').checked) { r.querySelector('[data-m]').value = ar(v); n++; } });
+    if (!n) toast('علّم المواد الأول', 'err');
+  });
+}
+function esPickerRead(root) {
+  const out = [];
+  root.querySelectorAll('.es-row').forEach(r => {
+    const c = r.querySelector('[data-s]'); if (!c.checked) return;
+    const v = num(r.querySelector('[data-m]').value);
+    if (v == null || isNaN(v) || v <= 0 || v > 1000) throw new Error('اكتب الدرجة النهائية لـ«' + r.querySelector('.nm').textContent + '» (الاختبار من كام)');
+    out.push({ subject_id: c.dataset.s, max_grade: v });
+  });
+  return out;
+}
+/* نافذة «المواد والدرجة النهائية» لاختبار × حلقة */
+Mod.examSetup = function (exam, circle, subs, setup, done) {
+  grCss();
+  const others = Object.keys(setup).filter(id => !subs.some(s => s.id === id));
+  const mine = Object.keys(setup).filter(id => subs.some(s => s.id === id));
+  const body = document.createElement('div');
+  body.innerHTML = '<p class="muted mb">' + esc(exam.name) + ' • ' + esc(circle.name) + '<br>علّم المواد اللي الحلقة اتختبرت فيها، واكتب الاختبار من كام في كل مادة.</p>' + esPickerHtml(subs, setup) +
+    (others.length ? '<p class="small muted mt">مواد حددها معلم تاني: ' + others.map(id => esc(subjName(id)) + ' (من ' + ar(setup[id]) + ')').join('، ') + '</p>' : '') +
+    '<p class="small muted mt">💡 لو غيّرت الدرجة النهائية بعد ما الدرجات اتكتبت، النسبة بتتحسب على الجديدة • المادة اللي عليها درجات ماتتشالش قبل ما درجاتها تتمسح.</p>';
+  esPickerBind(body);
+  modal({
+    title: 'مواد الاختبار والدرجة النهائية', body, sticky: true,
+    actions: [{
+      label: 'حفظ', cls: 'btn-primary', onClick: async () => {
+        const rows = esPickerRead(body);
+        if (!rows.length && !mine.length) throw new Error('علّم مادة واحدة على الأقل واكتب الاختبار من كام');
+        if (!rows.length && !await confirmBox('هتشيل كل مواد الاختبار للحلقة دي — متأكد؟', 'أيوه شيلها', true)) return false;
+        await rpc('exam_setup_save', { p_exam: exam.id, p_circle: circle.id, p_rows: rows });
+        toast(rows.length ? 'اتحفظت مواد الاختبار ✓ (' + ar(rows.length) + ')' : 'اتشالت مواد الاختبار', 'ok');
+        if (done) done(); return true;
+      }
+    }, { label: 'إلغاء', cls: 'btn-outline', close: true }]
+  });
+};
+/* أيام الجمعة في العام كله (للاختبارات اللي جاية كمان) */
+function yearFridays(year) {
+  const out = []; if (!year) return out;
+  const d = parseISO(year.start_date); while (d.getDay() !== 5) d.setDate(d.getDate() + 1);
+  for (; localISO(d) <= year.end_date; d.setDate(d.getDate() + 7)) out.push(localISO(d));
+  return out;
+}
+/* اختبار خاص بالحلقة (المعلم بيعمله): إضافة / تعديل */
+Mod.circleExamForm = function (circle, exam, subs, setup, done) {
+  grCss();
+  const year = yearObj(circle.year_id) || yearObj();
+  const fr = yearFridays(year);
+  if (exam && fr.indexOf(exam.exam_date) < 0) { fr.push(exam.exam_date); fr.sort(); }
+  const next = fr.find(x => x >= today()) || fr[fr.length - 1] || today();
+  const body = document.createElement('div');
+  body.innerHTML = '<div class="form-grid">' +
+    fieldHtml({ k: 'name', l: 'اسم الاختبار', v: exam ? exam.name : '', req: true, full: true, ph: 'مثلاً: اختبار شهر يناير', attrs: 'maxlength="120"' }) +
+    fieldHtml({ k: 'exam_date', l: 'يوم الاختبار (الجمعة)', t: 'select', o: fr.map(x => ({ v: x, t: fmtDate(x) + (hijriDate(x) ? ' — ' + hijriDate(x) : '') })), v: exam ? exam.exam_date : next, req: true, full: true }) +
+    fieldHtml({ k: 'notes', l: 'ملاحظات (اختياري)', v: exam ? exam.notes : '', full: true, ph: 'مثلاً: المقرر من باب … لحد باب …', attrs: 'maxlength="300"' }) + '</div>' +
+    '<h4 class="mt mb" style="color:var(--forest)">مواد الاختبار والدرجة النهائية</h4>' + esPickerHtml(subs, setup) +
+    (exam ? '' : '<p class="small muted mt">🔔 لو الاختبار لسه جاي: الطلاب' + (circle.has_parents ? ' وأولياء أمورهم' : '') + ' هيوصلهم إشعار بالميعاد.</p>');
+  esPickerBind(body);
+  modal({
+    title: (exam ? 'تعديل اختبار' : 'اختبار جديد للحلقة') + ' — ' + circle.name, body, sticky: true,
+    actions: [{
+      label: 'حفظ الاختبار', cls: 'btn-primary', onClick: async () => {
+        const name = body.querySelector('#f_name').value.replace(/\s+/g, ' ').trim();
+        if (name.length < 2) throw new Error('اكتب اسم الاختبار');
+        const rows = esPickerRead(body);
+        if (!rows.length && !(exam && Object.keys(setup).some(id => !subs.some(s => s.id === id)))) throw new Error('علّم مادة واحدة على الأقل واكتب الاختبار من كام');
+        const id = await rpc('circle_exam_save', { p_id: exam ? exam.id : null, p_data: { circle_id: circle.id, name, exam_date: body.querySelector('#f_exam_date').value, notes: body.querySelector('#f_notes').value, subjects: rows } });
+        toast('اتحفظ الاختبار ✓', 'ok'); if (done) done(id || (exam && exam.id)); return true;
+      }
+    }, { label: 'إلغاء', cls: 'btn-outline', close: true }]
+  });
+};
 Mod.grades = async function (el, circles, opts) {
   opts = opts || {};
+  grCss();
   const st = pickState('gr', { circle: '', exam: '' });
   const year = yearObj();
   if (!year) { el.innerHTML = '<div class="card">' + emptyHtml('أضف العام الدراسي الأول', '📅') + '</div>'; return; }
-  const exams = await yearExams(year.id);
-  if (!exams.length) { el.innerHTML = '<div class="card">' + emptyHtml('مفيش اختبارات متسجّلة في العام ده' + (ME.role === 'admin' ? ' — أضفها من «الأعوام الدراسية»' : ''), '📝') + '</div>'; return; }
   if (!circles.length) { el.innerHTML = '<div class="card">' + emptyHtml('مفيش حلقات في العام ده', '🕌') + '</div>'; return; }
   if (!circles.some(c => c.id === st.circle)) st.circle = circles[0].id;
-  if (!exams.some(x => x.id === st.exam)) { const past = exams.filter(x => x.exam_date <= today()); st.exam = (past[past.length - 1] || exams[0]).id; }
-  const exam = exams.find(x => x.id === st.exam), circle = circles.find(c => c.id === st.circle);
-  el.innerHTML = '<div class="card"><div class="card-head"><div class="filters"><select id="gr-e">' + optHtml(exams.map(x => ({ v: x.id, t: x.name + ' — ' + fmtDate(x.exam_date, false) })), st.exam) + '</select>' +
-    '<select id="gr-c">' + optHtml(circleOpts(circles), st.circle) + '</select></div><div class="row" id="gr-acts"></div></div><div class="card-body p0" id="gr-body">' + loadingHtml() + '</div></div>';
-  el.querySelector('#gr-e').onchange = e => { st.exam = e.target.value; Mod.grades(el, circles, opts); };
-  el.querySelector('#gr-c').onchange = e => { st.circle = e.target.value; Mod.grades(el, circles, opts); };
+  const circle = circles.find(c => c.id === st.circle);
+  const reload = () => Mod.grades(el, circles, opts);
+  const [exams, subs] = await Promise.all([circleExams(year.id, circle.id), gradableSubjects(circle)]);
+  if (!exams.some(x => x.id === st.exam)) { const past = exams.filter(x => x.exam_date <= today()); st.exam = past.length ? past[past.length - 1].id : exams[0] ? exams[0].id : ''; }
+  const exam = exams.find(x => x.id === st.exam);
+  const exLabel = x => (x.circle_id ? '📌 ' : '') + x.name + ' — ' + fmtDate(x.exam_date, false);
+  el.innerHTML = '<div class="card"><div class="card-head"><div class="filters"><select id="gr-c" aria-label="الحلقة">' + optHtml(circleOpts(circles), st.circle) + '</select>' +
+    (exams.length ? '<select id="gr-e" aria-label="الاختبار">' + optHtml(exams.map(x => ({ v: x.id, t: exLabel(x) })), st.exam) + '</select>' : '') + '</div>' +
+    '<div class="row" id="gr-acts">' + (subs.length ? '<button class="btn btn-outline btn-sm" id="gr-new">' + ic('plus') + ' اختبار للحلقة</button>' : '') + '</div></div>' +
+    '<div class="card-body p0" id="gr-body">' + loadingHtml() + '</div></div>' +
+    '<p class="muted small">💡 📌 = اختبار خاص بالحلقة • من غير 📌 = الاختبار الموحّد للأكاديمية • كل حلقة بتحدد المواد اللي اتختبرت فيها والاختبار من كام.</p>';
+  el.querySelector('#gr-c').onchange = e => { st.circle = e.target.value; reload(); };
+  const eSel = el.querySelector('#gr-e'); if (eSel) eSel.onchange = e => { st.exam = e.target.value; reload(); };
+  const nb = el.querySelector('#gr-new'); if (nb) nb.onclick = () => Mod.circleExamForm(circle, null, subs, {}, id => { if (id) st.exam = id; reload(); });
   const body = el.querySelector('#gr-body');
-  const [studs, subs] = await Promise.all([circleStudents(circle.id), gradableSubjects(circle)]);
-  const allSubs = levelSubjects(circle.level_id);
-  if (!allSubs.length) { body.innerHTML = emptyHtml('مفيش مواد متسجّلة لـ' + levelName(circle.level_id) + (ME.role === 'admin' ? ' — أضفها من «المستويات والمواد»' : ''), '📚'); return; }
-  if (!studs.length) { body.innerHTML = emptyHtml('مفيش طلاب في الحلقة دي', '👥'); return; }
-  const isAdmin = ME.role === 'admin';
+  if (!exam) { body.innerHTML = emptyHtml('مفيش اختبارات في العام ده لسه' + (subs.length ? ' — لو عملت اختبار لطلابك دوس «اختبار للحلقة»' : ''), '📝'); return; }
+  const [studs, setupRows] = await Promise.all([circleStudents(circle.id), q(db.from('exam_subjects').select('subject_id,max_grade').eq('exam_id', exam.id).eq('circle_id', circle.id))]);
+  const grades = studs.length ? await q(db.from('exam_grades').select('*').eq('exam_id', exam.id).in('student_id', studs.map(s => s.id))) : [];
+  const setup = {}; setupRows.forEach(r => setup[r.subject_id] = Number(r.max_grade));
+  const isAdmin = ME.role === 'admin', isCircleEx = !!exam.circle_id;
+  const canSetup = subs.length > 0 && (isAdmin || !exam.results_published);
   const locked = !isAdmin && (exam.results_published || exam.exam_date > today());
-  const lockMsg = exam.results_published ? '🔒 النتيجة اتنشرت — التعديل من المدير بس' : exam.exam_date > today() ? '⏳ الاختبار لسه ما جاش — التسجيل بيفتح يوم ' + fmtDate(exam.exam_date) : '';
-  const grades = await q(db.from('exam_grades').select('*').eq('exam_id', exam.id).in('student_id', studs.map(s => s.id)));
-  const maxOf = sb => num((exam.max_grades || {})[sb.id]) || Number(sb.max_grade);
+  /* الأعمدة = مواد الاختبار للحلقة (+ أي مادة عليها درجات قديمة من غير تحديد — للعرض بس) */
+  const legacy = {}; grades.forEach(g => { if (setup[g.subject_id] == null) legacy[g.subject_id] = Number(g.max_grade); });
+  const cols = levelSubjects(circle.level_id, true).filter(sb => setup[sb.id] != null || legacy[sb.id] != null);
+  const maxOf = sb => setup[sb.id] != null ? setup[sb.id] : legacy[sb.id];
+  const editable = sb => !locked && setup[sb.id] != null && subs.some(x => x.id === sb.id);
+  const mk = makeupEnd(exam), hj = hijriDate(exam.exam_date), until = untilAr(exam.exam_date);
+  const lockMsg = exam.results_published ? '🔒 النتيجة اتنشرت — التعديل ' + (isCircleEx && !isAdmin ? 'بعد «إلغاء نشر النتيجة»' : 'من المدير بس') :
+    exam.exam_date > today() ? '⏳ الاختبار لسه ما جاش — كتابة الدرجات بتفتح يوم ' + fmtDate(exam.exam_date) + (canSetup ? ' • تقدر تحدد المواد والدرجة النهائية من دلوقتي' : '') : '';
+  const pubLbl = 'نشر النتيجة للطلاب' + (circle.has_parents ? ' وأولياء الأمور' : '');
+  const info = '<div class="gr-info"><div class="t"><b>' + esc(exam.name) + '</b>' + (isCircleEx ? badge('اختبار الحلقة', 'bg-purple') : badge('الاختبار الموحّد', 'bg-blue')) +
+    (exam.results_published ? badge('النتيجة منشورة', 'bg-green') : '') + '</div>' +
+    '<div class="gr-when"><span>📅 ' + esc(fmtDate(exam.exam_date)) + '</span>' + (hj ? '<span class="hj">🌙 ' + esc(hj) + '</span>' : '') + (until ? '<span>⏳ ' + esc(until) + '</span>' : '') + '</div>' +
+    (exam.notes ? '<div class="gr-note muted">' + esc(exam.notes) + '</div>' : '') +
+    (mk && today() > exam.exam_date && today() <= mk ? '<div class="gr-note" style="color:#8a6200">📝 فترة اختبار المتخلفين لحد ' + esc(fmtDate(mk)) + ' — الطالب اللي غاب واختبر بعدين: شيل «غ» واكتب درجته.</div>' : '') +
+    (isCircleEx && subs.length ? '<div class="gr-acts2">' +
+      (!exam.results_published || isAdmin ? '<button class="btn btn-xs btn-outline" data-ce="edit">' + ic('edit') + ' تعديل الاختبار</button><button class="btn btn-xs btn-ghost" data-ce="del">' + ic('trash') + ' حذف</button>' : '') +
+      (exam.results_published ? '<button class="btn btn-xs btn-ghost" data-ce="unpub">إلغاء نشر النتيجة</button>' : exam.exam_date <= today() && cols.length ? '<button class="btn btn-xs btn-primary" data-ce="pub">' + esc(pubLbl) + '</button>' : '') + '</div>' : '') + '</div>';
+  const bar = '<div class="gr-setup"><span class="small muted">مواد الاختبار:</span>' + (cols.length ? cols.map(sb => '<span class="gr-chip">' + esc(sb.name) + ' <small>من ' + ar(maxOf(sb)) + '</small></span>').join('') : '<span class="small">لسه ما اتحددتش</span>') +
+    (canSetup && cols.length ? '<button class="btn btn-xs btn-outline" id="gr-setup">⚙️ المواد والدرجة النهائية</button>' : '') + '</div>';
+  const lock = lockMsg ? '<div style="padding:10px 14px;background:var(--gold-pale);color:#8a6200;font-weight:700;font-size:.86rem">' + lockMsg + '</div>' : '';
+  const bindTop = () => {
+    const open = () => Mod.examSetup(exam, circle, subs, setup, reload);
+    body.querySelectorAll('#gr-setup,#gr-setup2').forEach(b => b.onclick = open);
+    body.querySelectorAll('[data-ce]').forEach(b => b.onclick = async () => {
+      const k = b.dataset.ce;
+      try {
+        if (k === 'edit') return Mod.circleExamForm(circle, exam, subs, setup, reload);
+        if (k === 'del') {
+          if (grades.length) return toast('الاختبار ده عليه ' + ar(grades.length) + ' درجة — امسح الدرجات الأول', 'err');
+          if (!await confirmBox('حذف «' + esc(exam.name) + '»؟', 'حذف', true)) return;
+          await rpc('circle_exam_delete', { p_id: exam.id }); st.exam = ''; toast('اتحذف الاختبار', 'ok'); reload();
+        }
+        if (k === 'pub') {
+          if (!await confirmBox('نشر نتيجة «' + esc(exam.name) + '»؟<br>الطلاب' + (circle.has_parents ? ' وأولياء الأمور' : '') + ' هيشوفوا الدرجات ويوصلهم إشعار.', 'نشر')) return;
+          await rpc('exam_publish', { p_exam: exam.id, p_on: true }); toast('اتنشرت النتيجة ✓', 'ok'); reload();
+        }
+        if (k === 'unpub') {
+          if (!await confirmBox('إلغاء نشر النتيجة؟ الطلاب مش هيشوفوها لحد ما تنشرها تاني.', 'إلغاء النشر', true)) return;
+          await rpc('exam_publish', { p_exam: exam.id, p_on: false }); toast('اتلغى نشر النتيجة', 'ok'); reload();
+        }
+      } catch (x) { toast(x.message, 'err'); }
+    });
+  };
+  if (!cols.length) {
+    body.innerHTML = info + bar + '<div class="gr-prompt"><div style="font-size:2rem">📋</div><p>' + (canSetup ? 'الأول حدد المواد اللي «' + esc(circle.name) + '» اتختبرت فيها في «' + esc(exam.name) + '» والاختبار من كام في كل مادة — وبعدين اكتب درجات الطلاب.' : 'لسه ما اتحددتش مواد الاختبار للحلقة دي.') + '</p>' +
+      (canSetup ? '<button class="btn btn-primary" id="gr-setup2">⚙️ حدد المواد والدرجة النهائية</button>' : '') + '</div>';
+    bindTop(); return;
+  }
+  if (!studs.length) { body.innerHTML = info + bar + emptyHtml('مفيش طلاب في الحلقة دي', '👥'); bindTop(); return; }
   const orig = {}; grades.forEach(g => orig[g.student_id + '|' + g.subject_id] = { g: g.grade == null ? '' : String(g.grade), a: g.absent });
-  const cur = {}; studs.forEach(s => allSubs.forEach(sb => { const k = s.id + '|' + sb.id; cur[k] = Object.assign({ g: '', a: false }, orig[k] || {}); }));
-  const editable = sb => !locked && subs.some(x => x.id === sb.id);
+  const cur = {}; studs.forEach(s => cols.forEach(sb => { const k = s.id + '|' + sb.id; cur[k] = Object.assign({ g: '', a: false }, orig[k] || {}); }));
   const isDirty = k => { const a = orig[k] || { g: '', a: false }, b = cur[k]; return String(a.g) !== String(b.g) || !!a.a !== !!b.a; };
   function totals(s) {
     let got = 0, max = 0, n = 0;
-    allSubs.forEach(sb => { const c = cur[s.id + '|' + sb.id]; const v = num(c.g); if (c.a) { max += maxOf(sb); n++; } else if (v != null && !isNaN(v)) { got += v; max += maxOf(sb); n++; } });
+    cols.forEach(sb => { const c = cur[s.id + '|' + sb.id]; const v = num(c.g); if (c.a) { max += maxOf(sb); n++; } else if (v != null && !isNaN(v)) { got += v; max += maxOf(sb); n++; } });
     return { got, max, n, p: pct(got, max) };
   }
-  body.innerHTML = (lockMsg ? '<div style="padding:10px 14px;background:var(--gold-pale);color:#8a6200;font-weight:700;font-size:.86rem">' + lockMsg + '</div>' : '') +
-    '<div class="tbl-wrap"><table class="tbl" id="gr-t"><thead><tr><th>الطالب</th>' + allSubs.map(sb => '<th class="num">' + esc(sb.name) + '<br><small class="muted">من ' + ar(maxOf(sb)) + '</small></th>').join('') + '<th class="num">المجموع</th><th class="num">النسبة</th></tr></thead><tbody>' +
-    studs.map(s => '<tr data-s="' + s.id + '"><td style="white-space:nowrap">' + esc(s.full_name) + '</td>' + allSubs.map(sb => {
+  body.innerHTML = info + bar + lock +
+    '<div class="tbl-wrap"><table class="tbl" id="gr-t"><thead><tr><th>الطالب</th>' + cols.map(sb => '<th class="num">' + esc(sb.name) + '<br><small class="muted">من ' + ar(maxOf(sb)) + '</small></th>').join('') + '<th class="num">المجموع</th><th class="num">النسبة</th></tr></thead><tbody>' +
+    studs.map(s => '<tr data-s="' + s.id + '"><td style="white-space:nowrap">' + esc(s.full_name) + '</td>' + cols.map(sb => {
       const k = s.id + '|' + sb.id, c = cur[k];
       if (!editable(sb)) return '<td class="num">' + (c.a ? badge('غائب', 'bg-red') : c.g !== '' ? '<b>' + ar(c.g) + '</b>' : '<span class="muted">—</span>') + '</td>';
-      return '<td class="num gr-cell"><input class="gr-in" data-k="' + k + '" data-max="' + maxOf(sb) + '" value="' + esc(c.a ? '' : c.g) + '"' + (c.a ? ' disabled' : '') + ' inputmode="decimal"><span class="gr-abs ' + (c.a ? 'on' : '') + '" data-abs="' + k + '" title="غائب">غ</span></td>';
+      return '<td class="num gr-cell"><input class="gr-in" data-k="' + k + '" data-max="' + maxOf(sb) + '" value="' + esc(c.a ? '' : c.g) + '"' + (c.a ? ' disabled' : '') + ' inputmode="decimal" aria-label="' + esc(s.full_name + ' — ' + sb.name) + '"><span class="gr-abs ' + (c.a ? 'on' : '') + '" data-abs="' + k + '" title="غائب">غ</span></td>';
     }).join('') + '<td class="num" data-tot></td><td class="num" data-pct></td></tr>').join('') + '</tbody></table></div>';
+  bindTop();
   const t = body.querySelector('#gr-t');
   function refreshRow(sid) {
     const s = studs.find(x => x.id === sid); const tt = totals(s); const tr = t.querySelector('tr[data-s="' + sid + '"]');
@@ -203,19 +395,20 @@ Mod.grades = async function (el, circles, opts) {
     i.classList.toggle('dirty', isDirty(k)); refreshRow(k.split('|')[0]); updSave();
   });
   t.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.classList.contains('gr-in')) { const all = Array.from(t.querySelectorAll('.gr-in:not([disabled])')); const i = all.indexOf(e.target); if (all[i + 1]) all[i + 1].focus(); e.preventDefault(); } });
-  el.querySelector('#gr-acts').innerHTML = '<button class="btn btn-outline btn-sm" id="gr-csv">' + ic('download') + ' Excel</button>' + (subs.length && !locked ? '<button class="btn btn-primary btn-sm" id="gr-save" disabled>' + ic('check') + ' حفظ</button>' : '');
+  const canSave = !locked && cols.some(editable);
+  el.querySelector('#gr-acts').insertAdjacentHTML('beforeend', '<button class="btn btn-outline btn-sm" id="gr-csv">' + ic('download') + ' Excel</button>' + (canSave ? '<button class="btn btn-primary btn-sm" id="gr-save" disabled>' + ic('check') + ' حفظ</button>' : ''));
   el.querySelector('#gr-csv').onclick = () => {
-    const head = ['الطالب', 'الكود'].concat(allSubs.map(s => s.name + ' (' + maxOf(s) + ')'), ['المجموع', 'النسبة']);
-    const lines = studs.map(s => { const tt = totals(s); return [s.full_name, s.code || ''].concat(allSubs.map(sb => { const c = cur[s.id + '|' + sb.id]; return c.a ? 'غائب' : c.g; }), [tt.n ? tt.got + '/' + tt.max : '', tt.p == null ? '' : tt.p + '%']); });
+    const head = ['الطالب', 'الكود'].concat(cols.map(s => s.name + ' (' + maxOf(s) + ')'), ['المجموع', 'النسبة']);
+    const lines = studs.map(s => { const tt = totals(s); return [s.full_name, s.code || ''].concat(cols.map(sb => { const c = cur[s.id + '|' + sb.id]; return c.a ? 'غائب' : c.g; }), [tt.n ? tt.got + '/' + tt.max : '', tt.p == null ? '' : tt.p + '%']); });
     downloadCSV(exam.name + ' - ' + circle.name + '.csv', [head].concat(lines));
   };
   const sv = el.querySelector('#gr-save');
   if (sv) sv.onclick = async () => {
     const ks = Object.keys(cur).filter(isDirty);
-    for (const k of ks) { const c = cur[k]; const v = num(c.g); const sb = allSubs.find(x => x.id === k.split('|')[1]); if (!c.a && c.g !== '' && (isNaN(v) || v < 0 || v > maxOf(sb))) { toast('فيه درجة غلط (لازم من ٠ لـ ' + ar(maxOf(sb)) + ')', 'err'); return; } }
+    for (const k of ks) { const c = cur[k]; const v = num(c.g); const sb = cols.find(x => x.id === k.split('|')[1]); if (!c.a && c.g !== '' && (isNaN(v) || v < 0 || v > maxOf(sb))) { toast('فيه درجة غلط في «' + sb.name + '» (لازم من ٠ لـ ' + ar(maxOf(sb)) + ')', 'err'); return; } }
     const rows = ks.map(k => { const [sid, sbid] = k.split('|'); const c = cur[k]; return { student_id: sid, subject_id: sbid, grade: c.a ? null : (c.g === '' ? null : num(c.g)), absent: !!c.a }; });
     sv.disabled = true; sv.innerHTML = '⏳ جاري الحفظ…';
-    try { const n = await rpc('grades_save', { p_exam: exam.id, p_rows: rows }); toast('اتحفظ ' + ar(n) + ' درجة ✓', 'ok'); Mod.grades(el, circles, opts); }
+    try { const n = await rpc('grades_save', { p_exam: exam.id, p_rows: rows }); toast('اتحفظ ' + ar(n) + ' درجة ✓', 'ok'); reload(); }
     catch (e) { toast(e.message, 'err'); updSave(); }
   };
 };
@@ -1036,13 +1229,14 @@ Mod.studentCard = async function (sid) {
     const info = await rpc('learner_info', { p_student: sid });
     const s = info.student || {}, c = info.current || {};
     const year = yearObj(c.year_id) || yearObj();
-    const [att, grades, exams, stu] = await Promise.all([
+    let [att, grades, exams, stu] = await Promise.all([
       year ? q(db.from('attendance').select('status,date').eq('student_id', sid).gte('date', year.start_date).lte('date', year.end_date)) : [],
       q(db.from('exam_grades').select('*').eq('student_id', sid)),
-      year ? yearExams(year.id) : [],
+      year ? q(db.from('exams').select('*').eq('year_id', year.id).order('exam_date')) : [],
       q(db.from('students').select('*').eq('id', sid))
     ]);
     const sx = stu[0] || {};
+    exams = exams.filter(x => !x.circle_id || grades.some(g => g.exam_id === x.id));
     const n = { present: 0, late: 0, absent: 0, excused: 0 }; att.forEach(a => n[a.status]++);
     const ap = pct(n.present + n.late, n.present + n.late + n.absent);
     const subs = info.subjects || [];
@@ -1057,7 +1251,7 @@ Mod.studentCard = async function (sid) {
       (ap != null ? '<div class="bar mt"><i style="width:' + ap + '%"></i></div><div class="muted small">نسبة الحضور ' + fmtNum(ap) + '٪</div>' : '') +
       '<h4 style="color:var(--forest)" class="mt">السجل</h4>' + (info.history || []).map(h => '<div class="small">' + esc(h.year) + ' — ' + esc(h.level) + (h.circle ? ' • ' + esc(h.circle) : '') + ' ' + badge(ENR_AR[h.status] || h.status, ENR_CLS[h.status]) + '</div>').join('') + '</div></div>' +
       '<h4 style="color:var(--forest)" class="mt">درجات الاختبارات</h4>' +
-      (exams.length && subs.length ? tableHtml([{ h: 'الاختبار', f: x => esc(x.name) + (x.results_published ? '' : ' <small class="muted">(مش منشور)</small>') }].concat(subs.map(sb => ({ h: sb.name, cls: 'num', f: x => { const g = gmap[x.id + '|' + sb.id]; return g ? (g.absent ? badge('غائب', 'bg-red') : ar(g.grade) + '<small class="muted">/' + ar(g.max_grade) + '</small>') : '—'; } }))), exams) : emptyHtml('مفيش درجات', '📝'));
+      (exams.length && subs.length ? tableHtml([{ h: 'الاختبار', f: x => esc(x.name) + (x.circle_id ? ' ' + badge('الحلقة', 'bg-purple') : '') + (x.results_published ? '' : ' <small class="muted">(مش منشور)</small>') }].concat(subs.map(sb => ({ h: sb.name, cls: 'num', f: x => { const g = gmap[x.id + '|' + sb.id]; return g ? (g.absent ? badge('غائب', 'bg-red') : ar(g.grade) + '<small class="muted">/' + ar(g.max_grade) + '</small>') : '—'; } }))), exams) : emptyHtml('مفيش درجات', '📝'));
     const extra = await Mod._cardMutun(sid, year);
     if (extra) m.body.insertAdjacentHTML('beforeend', extra);
   } catch (e) { m.body.innerHTML = emptyHtml(e.message, '⚠️'); }
@@ -1588,6 +1782,92 @@ Mod.parentsPage = async function (el, circles) {
   };
 };
 
+/* ═════════════════ مواعيد الاختبارات (ميلادي + هجري) — لكل الأدوار ═════════════════ */
+function schCss() {
+  if (document.getElementById('sch-css')) return;
+  const s = document.createElement('style'); s.id = 'sch-css';
+  s.textContent =
+    '.sch-item{display:flex;align-items:center;gap:12px;padding:12px 14px;border-bottom:1px solid #eef3ef}.sch-item:last-child{border-bottom:none}' +
+    '.sch-item.next{background:linear-gradient(90deg,rgba(200,146,10,.07),transparent)}' +
+    '.sch-day{flex-shrink:0;width:58px;text-align:center;border-radius:12px;background:var(--pale);border:1px solid var(--border);padding:6px 0;line-height:1.2}' +
+    '.sch-day b{display:block;font-size:1.35rem;color:var(--forest)}.sch-day span{font-size:.72rem;color:var(--mid);font-weight:700}' +
+    '.sch-item.next .sch-day{background:var(--gold-pale);border-color:var(--gold)}.sch-item.past .sch-day{opacity:.6}' +
+    '.sch-main{flex:1;min-width:0}.sch-main .t{display:flex;align-items:center;flex-wrap:wrap;gap:5px}.sch-main .t b{color:var(--forest);font-size:.98rem;overflow-wrap:anywhere}' +
+    '.sch-l{font-size:.84rem;color:var(--mid);margin-top:3px;overflow-wrap:anywhere}.sch-l.hj{color:var(--emerald);font-weight:700}' +
+    '.sch-l.mk{color:#8a6200}.sch-l.gr{color:var(--forest);background:#f3f8f5;border-radius:8px;padding:5px 8px;margin-top:6px}' +
+    '.sch-cd{flex-shrink:0;font-weight:800;font-size:.86rem;color:var(--emerald);text-align:center;min-width:74px}.sch-item.next .sch-cd{color:#8a6200}' +
+    '@media(max-width:900px){.sch-item{flex-wrap:wrap}.sch-cd{min-width:0;width:100%;text-align:right;padding-right:70px}}';
+  document.head.appendChild(s);
+}
+async function scheduleData() {
+  const y = yearObj(); if (!y) return { year: null, list: [], cmap: {} };
+  const [list, circles] = await Promise.all([
+    q(db.from('exams').select('*').eq('year_id', y.id).order('exam_date').order('created_at')),
+    ['admin', 'supervisor', 'teacher', 'employee'].indexOf(ME.role) >= 0 ? q(db.from('circles').select('id,name').eq('year_id', y.id)).catch(() => []) : Promise.resolve([])
+  ]);
+  const cmap = {}; circles.forEach(c => cmap[c.id] = c.name);
+  return { year: y, list, cmap };
+}
+function schItemHtml(x, o) {
+  o = o || {};
+  const d = parseISO(x.exam_date), hj = hijriDate(x.exam_date), mk = makeupEnd(x), until = untilAr(x.exam_date);
+  const kind = x.circle_id ? badge(o.cmap && o.cmap[x.circle_id] ? o.cmap[x.circle_id] : 'اختبار الحلقة', 'bg-purple') : '';
+  let res = '';
+  if (o.past) {
+    const g = (o.grades || {})[x.id];
+    if (g && g.length) {
+      const got = g.reduce((t, r) => t + (r.absent ? 0 : Number(r.grade || 0)), 0), mx = g.reduce((t, r) => t + Number(r.max_grade), 0), p = pct(got, mx);
+      res = '<div class="sch-l gr">درجتك: ' + g.map(r => esc(subjName(r.subject_id)) + ' ' + (r.absent ? 'غائب' : ar(Number(r.grade)) + '/' + ar(Number(r.max_grade)))).join(' • ') +
+        (g.length > 1 ? ' — <b>المجموع ' + fmtNum(got, 2) + '/' + ar(mx) + '</b>' : '') + (p != null ? ' (' + fmtNum(p) + '٪)' : '') + '</div>';
+    } else res = '<div class="sch-l">' + (x.results_published ? '✅ النتيجة اتنشرت' : '⏳ النتيجة لسه ما اتنشرتش') + '</div>';
+  }
+  return '<div class="sch-item' + (o.past ? ' past' : o.next ? ' next' : '') + '"><div class="sch-day"><b>' + ar(d.getDate()) + '</b><span>' + MONTHS_AR[d.getMonth()] + '</span></div>' +
+    '<div class="sch-main"><div class="t"><b>' + esc(x.name) + '</b>' + kind + (o.next ? badge('الجاي', 'bg-gold') : '') + '</div>' +
+    '<div class="sch-l">📅 ' + esc(fmtDate(x.exam_date)) + '</div>' + (hj ? '<div class="sch-l hj">🌙 ' + esc(hj) + '</div>' : '') +
+    (x.notes ? '<div class="sch-l">' + esc(x.notes) + '</div>' : '') +
+    (mk && !o.past && !o.compact ? '<div class="sch-l mk">📝 اللي يغيب: اختبار المتخلفين خلال ' + arCount(Number(x.makeup_days), 'يوم', 'يومين', 'أيام', 'يوم') + ' (لحد ' + esc(fmtDate(mk)) + ')</div>' : '') + res + '</div>' +
+    (!o.past && until ? '<div class="sch-cd">' + esc(until) + '</div>' : '') + '</div>';
+}
+/* نص المواعيد للواتساب (الموحّدة + اختبارات حلقات المعلم) */
+function scheduleText(year, list, cmap) {
+  const lines = list.map(x => '• ' + x.name + (x.circle_id && cmap[x.circle_id] ? ' (' + cmap[x.circle_id] + ')' : '') + ': ' + fmtDate(x.exam_date) + (hijriDate(x.exam_date) ? ' — ' + hijriDate(x.exam_date) : ''));
+  const mk = list.find(x => makeupEnd(x));
+  return '📅 مواعيد اختبارات أكاديمية التوحيد العلمية — ' + year.name + '\n' + lines.join('\n') +
+    (mk ? '\n\n📝 اللي يغيب عن الاختبار: اختبار المتخلفين خلال ' + arCount(Number(mk.makeup_days), 'يوم', 'يومين', 'أيام', 'يوم') + ' بعده.' : '') +
+    '\n\n' + location.origin + location.pathname.replace(/[^/]*$/, '') + 'login.html';
+}
+Mod.examSchedule = async function (el) {
+  schCss();
+  const { year, list, cmap } = await scheduleData();
+  if (!year) { el.innerHTML = '<div class="card">' + emptyHtml('مفيش عام دراسي متسجّل لسه', '📅') + '</div>'; return; }
+  const t = today();
+  const up = list.filter(x => x.exam_date >= t), past = list.filter(x => x.exam_date < t).reverse();
+  let grades = {};
+  if (ME.role === 'student' && past.some(x => x.results_published)) {
+    const g = await q(db.from('exam_grades').select('exam_id,subject_id,grade,max_grade,absent').eq('student_id', ME.id)).catch(() => []);
+    grades = groupBy(g, r => r.exam_id);
+  }
+  const staff = ['admin', 'supervisor', 'teacher', 'employee'].indexOf(ME.role) >= 0;
+  const forCopy = up.filter(x => !x.circle_id || ME.role === 'teacher');
+  el.innerHTML = '<div class="card"><div class="card-head"><h3>' + ic('calendar') + ' الاختبارات الجاية — ' + esc(year.name) + '</h3>' +
+    (staff && forCopy.length ? '<button class="btn btn-outline btn-sm" id="sch-copy">' + ic('copy') + ' نسخ المواعيد للواتساب</button>' : '') + '</div><div class="card-body p0">' +
+    (up.length ? up.map((x, i) => schItemHtml(x, { next: i === 0, cmap })).join('') : emptyHtml('مفيش اختبارات جاية متسجّلة', '📅')) + '</div></div>' +
+    (past.length ? '<div class="card"><div class="card-head"><h3>' + ic('check') + ' اللي فاتت</h3></div><div class="card-body p0">' + past.map(x => schItemHtml(x, { past: true, cmap, grades })).join('') + '</div></div>' : '') +
+    '<p class="muted small">' + (HIJRI_FMT ? '🌙 التاريخ الهجري بتقويم أم القرى — ممكن يفرق يوم حسب رؤية الهلال. ' : '') + (staff ? 'المواعيد بيحطها المدير من «الأعوام والاختبارات» • اختبار الحلقة بيحطه المعلم من «الدرجات».' : '') + '</p>';
+  const cp = el.querySelector('#sch-copy');
+  if (cp) cp.onclick = () => copyText(scheduleText(year, forCopy, cmap));
+};
+/* كارت «الاختبارات الجاية» في الرئيسية */
+Mod.examScheduleCard = async function (box) {
+  schCss();
+  const { year, list, cmap } = await scheduleData();
+  if (!document.body.contains(box)) return;
+  const up = year ? list.filter(x => x.exam_date >= today()) : [];
+  if (!up.length) { box.remove(); return; }
+  box.innerHTML = '<div class="card"><div class="card-head"><h3>' + ic('calendar') + ' الاختبارات الجاية</h3><a class="btn btn-xs btn-outline" href="#exams">كل المواعيد</a></div><div class="card-body p0">' +
+    up.slice(0, 3).map((x, i) => schItemHtml(x, { next: i === 0, compact: true, cmap })).join('') + '</div></div>';
+};
+
 /* ═════════════════ إضافة الصفحات الجديدة للوحات (من غير تعديل ملفات اللوحات) ═════════════════ */
 Mod._inject = function (o) {
   if (!o || !o.nav || !o.pages || !ME) return;
@@ -1606,6 +1886,22 @@ Mod._inject = function (o) {
   if (ME.role === 'admin' && o.pages.levels && !o.pages.mutun) {
     after('levels', { id: 'mutun', icon: 'file', label: 'المتون' });
     o.pages.mutun = { title: 'المتون', render: Mod.mutunAdmin };
+  }
+  /* مواعيد الاختبارات: صفحة لكل الأدوار (بعد الرئيسية) + كارت في الرئيسية (غير المدير) */
+  if (o.pages.home && !o.pages.exams) {
+    after('home', { id: 'exams', icon: 'calendar', label: 'مواعيد الاختبارات' });
+    o.pages.exams = { title: 'مواعيد الاختبارات', render: Mod.examSchedule };
+    if (ME.role !== 'admin') {
+      const home = o.pages.home.render;
+      o.pages.home.render = async el => {
+        await home(el);
+        if (App.cur !== 'home' || !document.body.contains(el)) return;
+        const box = document.createElement('div');
+        const anchor = el.querySelector('#hm-asg') || el.querySelector('.stats-row') || el.querySelector('.welcome');
+        if (anchor) anchor.after(box); else el.appendChild(box);
+        try { await Mod.examScheduleCard(box); } catch (e) { console.warn('schedule', e); box.remove(); }
+      };
+    }
   }
 };
 (function () {
