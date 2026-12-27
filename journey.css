@@ -1,0 +1,129 @@
+/* رحلة كتاب التوحيد — التصميم المشترك لصفحات الرحلة (tawheed • staff • اللوحات) */
+[hidden]{display:none!important}
+.pj-cover{display:block;aspect-ratio:400/565;object-fit:cover;border-radius:7px;flex-shrink:0;box-shadow:0 0 0 1px rgba(240,180,41,.45),0 6px 16px rgba(0,0,0,.35);background:#0b56a4}
+.pj-card{background:var(--forest,#0f2318);border:2px solid #c8920a;border-radius:18px;padding:16px;color:#fff;margin-bottom:16px}
+.pj-row{display:flex;align-items:center;gap:15px}
+.pj-row>div{flex:1;min-width:0}
+.pj-card h2,.pj-t{font-family:"Amiri",serif;font-size:1.55rem;line-height:1.35;color:#ffd778;font-weight:700}
+.pj-card p{font-size:.92rem;color:#e3efe7;line-height:1.65}
+.pj-card .btn{min-height:46px;justify-content:center;font-size:.95rem}
+.pj-acts{display:flex;flex-direction:column;gap:8px;margin-top:14px}
+.pj-note{background:var(--gold-pale,#fdf3dc);color:#6b4a00;border-radius:11px;padding:10px 12px;font-weight:700;font-size:.92rem;text-align:center}
+.pj-link{background:none;border:0;color:#ffd778;font:inherit;font-size:.86rem;font-weight:700;min-height:44px;text-decoration:underline;cursor:pointer}
+/* الفيديو */
+.pj-video{position:relative;aspect-ratio:16/9;background:#1e5c36;border:0;width:100%;display:flex;align-items:center;justify-content:center;cursor:pointer;overflow:hidden;padding:0}
+.pj-video img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.pj-video iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:#000}
+.pj-play{position:relative;width:64px;height:64px;border-radius:50%;background:#f0b429;display:flex;align-items:center;justify-content:center;box-shadow:0 4px 18px rgba(0,0,0,.35)}
+.pj-lesson{background:var(--forest);color:#fff;border-radius:16px;overflow:hidden;margin-bottom:16px}
+.pj-lesson .in{padding:14px 16px 16px}
+.pj-lesson b{display:block;font-size:1.02rem;margin-top:2px}
+.pj-lesson small{color:#e3efe7;font-size:.86rem}
+.pj-li{display:flex;align-items:center;gap:12px;padding:10px 14px;border-bottom:1px solid #eef3ef;width:100%;background:none;border-width:0 0 1px;font:inherit;text-align:right;color:inherit}
+button.pj-li{cursor:pointer}
+.pj-li:last-child{border-bottom:0}
+.pj-li .no{width:44px;height:44px;border-radius:11px;background:var(--pale);color:var(--emerald);display:flex;align-items:center;justify-content:center;font-weight:800;flex-shrink:0}
+.pj-li .tx{flex:1;min-width:0}
+.pj-li .tx b{display:block;color:var(--forest);line-height:1.45}
+.pj-li .tx small{color:#55695d;font-size:.82rem}
+.pj-li .btn{min-height:42px}
+.pj-tags{display:flex;gap:5px;flex-wrap:wrap;margin-top:4px}
+/* أحمال المشرفين */
+.pj-sup{display:flex;align-items:center;gap:10px;padding:6px 0}
+.pj-sup .n{flex:0 1 38%;min-width:0;font-weight:700;color:var(--forest);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pj-sup .b{flex:1;height:11px;background:#e3ebe6;border-radius:99px;overflow:hidden}
+.pj-sup .b i{display:block;height:100%;background:#52a876;border-radius:99px}
+.pj-sup .b i.full{background:var(--emerald)}
+.pj-sup .c{font-weight:700;font-size:.86rem;white-space:nowrap}
+.pj-pick{display:flex;flex-direction:column;gap:8px}
+.pj-pick label{display:flex;align-items:center;gap:11px;min-height:50px;padding:4px 12px;border-radius:12px;border:1.5px solid var(--border);cursor:pointer;font-weight:700;color:var(--forest)}
+.pj-pick label.off{background:#f1f4f2;cursor:not-allowed;color:#55695d}
+.pj-pick label:has(input:checked){border:2px solid var(--emerald);background:var(--pale)}
+.pj-pick input{width:20px;height:20px;accent-color:#1e5c36;flex-shrink:0}
+.pj-pick span.t{flex:1;min-width:0}
+.pj-warn{background:var(--gold-pale);border:1.5px solid #f1dca6;color:#6b4a00;border-radius:12px;padding:11px 12px;font-size:.9rem;margin-bottom:12px;line-height:1.7}
+.pj-info{background:var(--blue-pale);color:#1a5f8d;border-radius:12px;padding:11px 12px;font-size:.88rem;line-height:1.7}
+.pj-step{display:flex;gap:11px;align-items:center;padding:9px 0}
+.pj-step i{font-style:normal;width:30px;height:30px;border-radius:50%;background:var(--emerald);color:#fff;font-weight:800;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.pj-step.ok i{background:var(--pale);color:var(--emerald)}
+.pj-step.ok span{color:#55695d}
+.pj-step span{flex:1}
+.pj-sw{display:flex;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid #eef3ef}
+.pj-sw>div{flex:1;min-width:0}
+.pj-sw b{display:block;color:var(--forest)}
+.pj-sw small{color:#55695d;font-size:.84rem;line-height:1.5;display:block}
+.pj-log{padding:11px 14px;border-bottom:1px solid #eef3ef;font-size:.9rem}
+.pj-log b{color:var(--forest)}
+.pj-log small{display:block;color:#55695d}
+/* الصفحات العامة: tawheed + staff */
+.pj-pub{min-height:100vh;max-width:520px;margin:0 auto;padding-bottom:30px}
+.pj-hero{background:var(--forest);color:#fff;text-align:center;padding:14px 20px 26px;display:flex;flex-direction:column;align-items:center;gap:10px;border-radius:0 0 26px 26px}
+.pj-hero .pj-top{align-self:stretch;display:flex;justify-content:space-between;align-items:center}
+.pj-hero .pj-top a{min-height:44px;display:inline-flex;align-items:center;gap:6px;color:#e3efe7;font-weight:700;font-size:.92rem;text-decoration:none}
+.pj-hero .pj-top img{width:44px;height:44px;border-radius:50%}
+.pj-hero h1{font-family:"Amiri",serif;font-size:2.1rem;line-height:1.35;color:#ffd778}
+.pj-hero p{color:#e3efe7;line-height:1.7}
+.pj-box{background:#fff;border:1.5px solid var(--border);border-radius:16px;padding:16px;margin:14px 14px 0;display:flex;flex-direction:column;gap:13px}
+.pj-box.hot{border:2px solid var(--emerald)}
+.pj-box h2{font-size:1.12rem;font-weight:800;line-height:1.45;color:var(--forest)}
+.pj-box .ico{width:48px;height:48px;border-radius:12px;background:var(--pale);color:var(--emerald);display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.pj-box .ico.g{background:var(--gold-pale);color:#7a5600}
+.pj-box .btn{min-height:50px;justify-content:center;font-size:1rem}
+.pj-box .fld input{height:48px}
+.pj-sub{color:#55695d;font-size:.9rem;line-height:1.6}
+.pj-hp{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);opacity:0}
+.pj-done{text-align:center;padding:46px 24px;display:flex;flex-direction:column;align-items:center;gap:14px}
+.pj-done i{width:84px;height:84px;border-radius:50%;background:var(--emerald);color:#fff;display:flex;align-items:center;justify-content:center}
+/* أغلفة التفريغ */
+.pj-cov{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;aspect-ratio:3/4;width:100%;border-radius:10px;overflow:hidden;color:#fff;text-align:center;padding:56px 6px 34px;box-shadow:0 4px 14px rgba(15,35,24,.22)}
+.pj-cov.c1,.pj-cn.c1{background:#0f2318}.pj-cov.c2,.pj-cn.c2{background:#1e5c36}.pj-cov.c0,.pj-cn.c0{background:#5b3d00}
+.pj-cov i{position:absolute;inset:0 0 auto 0;height:62px;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='50' height='50' viewBox='-25 -25 50 50'%3E%3Cg fill='none' stroke='%23f0b429' stroke-width='1.2' opacity='.3'%3E%3Cpath d='M-17-17h34v34h-34zM0-24 24 0 0 24-24 0z'/%3E%3Ccircle r='12.2'/%3E%3C/g%3E%3C/svg%3E") center top/50px 50px}
+.pj-cov .k{color:#ffd778;font-weight:700;font-size:.92rem}
+.pj-cov b{font-family:"Amiri",serif;font-size:1.62rem;line-height:1.35;font-weight:700}
+.pj-cov u{display:block;width:44px;height:2px;background:#f0b429;margin:6px 0 3px}
+.pj-cov small{color:#e3efe7;font-size:.8rem}
+.pj-cov em{position:absolute;inset:auto 0 0 0;background:#fdf3dc;color:#6b4a00;font-style:normal;font-weight:700;font-size:.8rem;padding:6px 4px}
+.pj-cov.sm{padding:40px 4px 8px;gap:1px}.pj-cov.sm i{height:44px;background-size:36px 36px}.pj-cov.sm .k{font-size:.76rem}.pj-cov.sm b{font-size:1.14rem}.pj-cov.sm u{display:none}
+.pj-cb{border:0;background:none;padding:0;font:inherit;cursor:pointer;display:block;width:100%}
+.pj-cb:focus-visible,.pj-li:focus-visible,.pj-video:focus-visible{outline:3px solid #f0b429;outline-offset:2px;border-radius:10px}
+.pj-covs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;max-width:460px}
+.pj-soon{border:2px dashed #b9cbc0;border-radius:10px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;color:#55695d;font-size:.84rem;aspect-ratio:3/4;padding:4px}
+.pj-soon b{color:var(--mid)}
+.pj-tn{color:#7a5600;font-weight:700;font-size:.86rem;margin-top:10px}
+.pj-gal{display:grid;grid-template-columns:repeat(auto-fill,minmax(155px,1fr));gap:18px 12px}
+.pj-gal article{display:flex;flex-direction:column;gap:8px;min-width:0}
+.pj-gal .tt{font-size:.9rem;color:var(--forest);line-height:1.5;flex:1;overflow-wrap:anywhere}
+.pj-gal .btn{min-height:44px;justify-content:center}
+.pj-cn{color:#ffd778!important;width:46px;height:58px!important;border-radius:7px!important}
+.pj-pvw{display:flex;gap:14px;align-items:center}.pj-pvw .pj-cov{width:150px;flex-shrink:0}.pj-pvw>div{min-width:0}.pj-pvw b{color:var(--forest)}.pj-pvw .pj-cov b{color:#fff}.pj-pvw .btn{margin-top:10px;min-height:42px}
+/* الاختبارات */
+.pj-ex{padding:14px 16px;border-bottom:1px solid #eef3ef}.pj-ex:last-child{border-bottom:0}
+.pj-ex .hd,.pj-cr .hd{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:5px}
+.pj-ex .hd b{color:var(--forest);font-size:1.02rem;line-height:1.5;min-width:0;overflow-wrap:anywhere}
+.pj-ex>.btn{width:100%;justify-content:center;min-height:46px;margin-top:10px}
+.pj-ex .ac{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}.pj-ex .ac .btn{min-height:44px;justify-content:center}
+.pj-lesson .in{position:relative}.pj-lesson .nw{position:absolute;inset-inline-end:14px;top:16px}
+.pj-h3{font-size:1rem;color:var(--forest);font-weight:800;margin-bottom:8px}
+.pj-add{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}.pj-add .btn{min-height:46px;justify-content:center}
+.pj-exf .q-opt{border:1.5px solid var(--border);border-radius:10px;padding:4px 10px;background:#fff}
+.pj-exf .q-opt:has(input[type=radio]:checked){border-color:var(--jade);background:var(--pale)}
+.pj-exf .q-opt input[type=radio]{width:21px;height:21px;accent-color:#1e5c36;flex-shrink:0}
+.pj-exf .q-opt input[type=text]{border:0;background:none;padding:8px 4px;min-width:0}
+.pj-exf .q-card{background:#fff}
+.pj-exf .q-card .chk{min-height:44px;display:inline-flex;align-items:center;gap:8px;padding:0 14px;border:1.5px solid var(--border);border-radius:10px;font-weight:700}.pj-exf .q-card .chk:has(input:checked){border-color:var(--jade);background:var(--pale)}.pj-exf .q-card .chk input{width:20px;height:20px;accent-color:#1e5c36}
+.pj-gr{display:flex;align-items:center;gap:8px;font-weight:700;color:var(--forest);margin-top:8px}
+.pj-list{border:1px solid var(--border);border-radius:12px;overflow:hidden}.pj-li .sc{color:var(--emerald);white-space:nowrap}.pj-li .sc small{color:#55695d;font-weight:500}
+/* المتابعة */
+.pj-top2{display:flex;gap:10px;align-items:flex-end;margin-bottom:14px}.pj-top2 .fld{flex:1;min-width:0;margin:0}.pj-top2 select{width:100%;min-height:46px}
+.pj-cnt{background:var(--forest);color:#e3efe7;border-radius:12px;padding:6px 14px;text-align:center;font-size:.82rem;line-height:1.35}.pj-cnt b{display:block;color:#ffd778;font-size:1.25rem}
+.pj-att .nm{flex:1 1 60%}.pj-att .att-opts{flex:1 1 100%}.pj-att .att-opt{min-height:44px}.pj-att .att-opt:disabled{cursor:default;opacity:.75}.pj-att .att-nb{color:#55695d;min-height:40px;display:inline-flex;align-items:center;gap:4px}
+.pj-att3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.pj-att3 div{border:1px solid var(--border);border-radius:12px;padding:10px 4px;text-align:center;display:flex;flex-direction:column;align-items:center;gap:6px}.pj-att3 b{font-size:.88rem;color:var(--forest)}
+.pj-supr{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:14px;padding-top:14px;border-top:1px solid #eef3ef}.pj-supr small{display:block;color:#55695d}.pj-supr b{color:var(--forest)}.pj-supr .btn{min-height:44px}
+.pj-kv{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 0;border-bottom:1px solid #eef3ef}.pj-kv .nt{display:block;color:#55695d}
+/* بيانات دخول الفريق */
+.pj-crs{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:12px}
+.pj-cr{border:1.5px solid var(--border);border-radius:14px;padding:14px;background:#fff}.pj-cr.sent{border-color:var(--jade);background:var(--pale)}
+.pj-cr .hd b{color:var(--forest)}
+.pj-cr dl{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;margin:8px 0 12px}.pj-cr dt{color:#55695d;font-size:.88rem}.pj-cr dd{font-weight:800;font-size:1.05rem;text-align:right;font-family:ui-monospace,Menlo,Consolas,monospace;letter-spacing:.3px;color:var(--forest);user-select:all}
+.pj-cr .ac{display:flex;gap:8px}.pj-cr .ac .btn{flex:1;justify-content:center;min-height:44px}
+@media (max-width:900px){.pj-li .acts{width:100%;display:flex;gap:6px}.pj-li .acts .btn{flex:1;justify-content:center}.pj-li.wrap{flex-wrap:wrap}}

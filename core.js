@@ -18,9 +18,9 @@ const db = SB_READY ? supabase.createClient(CFG.url, CFG.key, { global: { fetch:
 const DOMAIN = 'tawheed-academy.edu';
 const DASH = {
   admin: 'dashboard_admin.html', supervisor: 'dashboard_supervisor.html', teacher: 'dashboard_teacher.html',
-  student: 'dashboard_student.html', parent: 'dashboard_parent.html', employee: 'dashboard_staff.html'
+  student: 'dashboard_student.html', parent: 'dashboard_parent.html', employee: 'dashboard_staff.html', project: 'dashboard_project.html'
 };
-const ROLE_AR = { admin: 'مدير', supervisor: 'مشرف', teacher: 'معلم', student: 'طالب', parent: 'ولي أمر', employee: 'موظف' };
+const ROLE_AR = { admin: 'مدير', supervisor: 'مشرف', teacher: 'معلم', student: 'طالب', parent: 'ولي أمر', employee: 'موظف', project: 'فريق رحلة كتاب التوحيد' };
 const ATT_AR = { present: 'حاضر', late: 'متأخر', absent: 'غائب', excused: 'بعذر' };
 const ATT_CLS = { present: 'bg-green', late: 'bg-gold', absent: 'bg-red', excused: 'bg-blue' };
 const ENR_AR = { studying: 'يدرس', promoted: 'انتقل', repeated: 'يعيد المستوى', graduated: 'تخرّج', withdrawn: 'منسحب' };
@@ -323,6 +323,28 @@ function loginPass(v, role) {
   const p = String(v == null ? '' : v).replace(_INVIS_RE, '').replace(/\u00A0/g, ' ');
   return isCodeRole(role) ? en(p).replace(/\s+/g, '') : p;
 }
+/* الدخول من صفحات رحلة كتاب التوحيد (tawheed.html / staff.html) — نفس نظام login.html ونفس الحسابات بالظبط */
+async function signInAs(user, pass, roles) {
+  if (!db) throw new Error('الموقع لسه ما اتربطش بقاعدة البيانات');
+  const code = roles.indexOf('student') >= 0;
+  let u = en(String(user || '').replace(_INVIS_RE, '')).toLowerCase().replace(/\s+/g, '').split('@')[0];
+  if (!u) throw new Error(code ? 'اكتب كود الطالب' : 'اكتب اسم المستخدم');
+  if (!pass) throw new Error('اكتب كلمة المرور');
+  const m = u.match(/^([sp])[-_.]?(\d+)$/);
+  if (m) u = m[1] + m[2]; else if (/^\d+$/.test(u)) u = 's' + u; else if (!code && !/^m-/.test(u) && /^[a-z]/.test(u)) u = 'm-' + u;
+  const r = await db.auth.signInWithPassword({ email: u + '@' + DOMAIN, password: loginPass(pass, code ? 'student' : 'project') });
+  if (r.error || !r.data || !r.data.user) {
+    const t = (r.error && r.error.message) || '', st = r.error && r.error.status;
+    if (/fetch|network|abort/i.test(t) || st === 0) throw new Error('الشبكة مقطوعة — تأكد من الاتصال');
+    if (/rate|too many/i.test(t) || st === 429) throw new Error('محاولات كتير ورا بعض — استنى دقيقة وجرّب تاني');
+    throw new Error(code ? 'الكود أو كلمة المرور غير صحيحة' : 'اسم المستخدم أو كلمة المرور غير صحيحة');
+  }
+  const rows = await q(db.from('users').select('id,full_name,role,is_active').eq('auth_id', r.data.user.id).limit(1));
+  const me = rows && rows[0];
+  if (!me || !me.is_active) { await db.auth.signOut(); throw new Error('الحساب غير مفعّل'); }
+  if (roles.indexOf(me.role) < 0) { await db.auth.signOut(); throw new Error(code ? 'الدخول من هنا للطلاب بس' : 'الدخول من هنا لفريق رحلة كتاب التوحيد بس'); }
+  return me;
+}
 function changeMyPassword() {
   const code = isCodeRole(ME && ME.role);
   formModal({
@@ -336,7 +358,7 @@ function changeMyPassword() {
       const cur = loginPass(v.cur, ME.role), p1 = loginPass(v.p1, ME.role), p2 = loginPass(v.p2, ME.role);
       if (p1.length < 8) throw new Error('كلمة المرور الجديدة ٨ حروف على الأقل');
       if (p1 !== p2) throw new Error('التأكيد مش مطابق');
-      const s = await db.auth.getSession(); const email = s.data.session.user.email;
+      const s = await db.auth.getSession(); const email = (ME.role === 'project' && ME.username) || s.data.session.user.email;   // فريق الرحلة بيغيّر اسم الدخول بنفسه
       const chk = await db.auth.signInWithPassword({ email, password: cur });
       if (chk.error) throw new Error('كلمة المرور الحالية غلط');
       const r = await db.auth.updateUser({ password: p1 });
@@ -347,7 +369,7 @@ function changeMyPassword() {
 }
 function loginOf(u) { return String(u && u.username || '').split('@')[0]; }
 /* ترحيب الرئيسية حسب الحساب: «مرحبا بالمعلم …» */
-const ROLE_WELCOME = { admin: ['بالمدير', 'بالمديرة'], supervisor: ['بالمشرف', 'بالمشرفة'], teacher: ['بالمعلم', 'بالمعلمة'], student: ['بالطالب', 'بالطالبة'], parent: ['بولي الأمر', 'بولي الأمر'], employee: ['بالموظف', 'بالموظفة'] };
+const ROLE_WELCOME = { admin: ['بالمدير', 'بالمديرة'], supervisor: ['بالمشرف', 'بالمشرفة'], teacher: ['بالمعلم', 'بالمعلمة'], student: ['بالطالب', 'بالطالبة'], parent: ['بولي الأمر', 'بولي الأمر'], employee: ['بالموظف', 'بالموظفة'], project: ['بك يا', 'بك يا'] };
 function welcomeText(u) { u = u || ME; return 'مرحبا ' + (ROLE_WELCOME[u.role] || ['', ''])[u.gender === 'female' ? 1 : 0] + ' ' + (u.full_name || ''); }
 function welcomeHtml(sub) {
   const y = yearObj(), isFri = new Date().getDay() === 5;
@@ -357,7 +379,7 @@ function welcomeHtml(sub) {
 
 /* بطاقة بيانات الدخول (بتظهر مرة واحدة) */
 function showCreds(c) {
-  const msg = 'أكاديمية التوحيد العلمية\n' + c.name + '\nاسم الدخول: ' + c.login + '\nكلمة المرور: ' + c.password + '\nالموقع: ' + location.origin + location.pathname.replace(/[^/]*$/, '') + 'login.html';
+  const msg = (c.head || 'أكاديمية التوحيد العلمية') + '\n' + c.name + '\nاسم الدخول: ' + c.login + '\nكلمة المرور: ' + c.password + '\nالموقع: ' + location.origin + location.pathname.replace(/[^/]*$/, '') + (c.page || 'login.html');
   modal({
     title: c.title || 'بيانات الدخول', sticky: true,
     body: '<p class="muted">⚠️ كلمة المرور بتظهر <b>مرة واحدة بس</b> — انسخها أو اطبعها دلوقتي.</p>' +
@@ -376,12 +398,12 @@ function showCreds(c) {
 function printSlips(list) {
   const w = window.open('', '_blank');
   if (!w) { toast('المتصفح منع النافذة — اسمح بالنوافذ المنبثقة', 'err'); return; }
-  const url = location.origin + location.pathname.replace(/[^/]*$/, '') + 'login.html';
+  const base = location.origin + location.pathname.replace(/[^/]*$/, '');
   w.document.write('<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>بيانات الدخول</title><style>' +
     'body{font-family:Tahoma,Arial;margin:12px}.s{display:inline-block;width:46%;margin:1%;border:2px dashed #1e5c36;border-radius:12px;padding:12px;vertical-align:top;page-break-inside:avoid}' +
     'h3{margin:0 0 6px;color:#0f2318;font-size:15px}.k{color:#555;font-size:12px}.v{font-family:monospace;font-size:18px;font-weight:bold;direction:ltr;text-align:right}small{color:#777}' +
-    '</style></head><body>' + list.map(c => '<div class="s"><h3>أكاديمية التوحيد العلمية</h3><div><b>' + esc(c.name) + '</b>' + (c.extra ? ' — ' + esc(c.extra) : '') + '</div>' +
-      '<div class="k">اسم الدخول</div><div class="v">' + esc(c.login) + '</div><div class="k">كلمة المرور</div><div class="v">' + esc(c.password) + '</div><small>' + esc(url) + '</small></div>').join('') +
+    '</style></head><body>' + list.map(c => '<div class="s"><h3>' + esc(c.head || 'أكاديمية التوحيد العلمية') + '</h3><div><b>' + esc(c.name) + '</b>' + (c.extra ? ' — ' + esc(c.extra) : '') + '</div>' +
+      '<div class="k">اسم الدخول</div><div class="v">' + esc(c.login) + '</div><div class="k">كلمة المرور</div><div class="v">' + esc(c.password) + '</div><small>' + esc(base + (c.page || 'login.html')) + '</small></div>').join('') +
     '<script>setTimeout(function(){print()},300)<\/script></body></html>');
   w.document.close();
 }
@@ -512,7 +534,7 @@ const App = {
 };
 
 /* ════════ الإشعارات (الجرس) ════════ */
-const NTF_ICON = { message: '✉️', absence: '🚫', assignment: '📝', graded: '✅', exam_result: '📊', announcement: '📢' };
+const NTF_ICON = { message: '✉️', absence: '🚫', assignment: '📝', graded: '✅', exam_result: '📊', announcement: '📢', prj_open: '📘', prj_request: '📥', prj_accept: '📘', prj_lesson: '🎬', prj_exam: '📝', prj_result: '📊', prj_transcript: '📖' };
 const Notif = {
   timer: null, pop: null,
   start() { this.count(); this.timer = setInterval(() => { if (!document.hidden) this.count(); }, 60000); document.addEventListener('click', () => this.close()); },

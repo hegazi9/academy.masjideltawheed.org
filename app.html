@@ -28,7 +28,7 @@
 <script>
 /* بداية التطبيق: لو فيه دخول محفوظ ← اللوحة على طول • وإلا ← صفحة الدخول */
 (async function () {
-  const DASH = { admin: 'dashboard_admin.html', supervisor: 'dashboard_supervisor.html', teacher: 'dashboard_teacher.html', student: 'dashboard_student.html', parent: 'dashboard_parent.html', employee: 'dashboard_staff.html' };
+  const DASH = { admin: 'dashboard_admin.html', supervisor: 'dashboard_supervisor.html', teacher: 'dashboard_teacher.html', student: 'dashboard_student.html', parent: 'dashboard_parent.html', employee: 'dashboard_staff.html', project: 'dashboard_project.html' };
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(function () { });
   try {
     const C = window.ACA_CONFIG || {};

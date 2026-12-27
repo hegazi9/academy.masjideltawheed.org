@@ -13,6 +13,7 @@
 <title>لوحة الطالب — أكاديمية التوحيد العلمية</title>
 <link href="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=Tajawal:wght@300;400;500;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="journey.css">
 </head>
 <body>
 <div class="loading" style="margin-top:30vh"><div class="spin"></div>جاري التحميل…</div>
@@ -20,24 +21,28 @@
 <script src="config.js"></script>
 <script src="core.js"></script>
 <script src="modules.js"></script>
+<script src="journey.js"></script>
 <script src="pwa.js"></script>
 <script>
 'use strict';
 /* لوحة الطالب: الواجبات والاختبارات الإلكترونية • الكتب • الإعلانات • الرسائل • الإشعارات • الإعدادات — (الدرجات والحضور في الدفعة الجاية) */
 async function pgHome(el) {
   const anns = await q(db.from('announcements').select('id,title,body,pinned,created_at').order('pinned', { ascending: false }).order('created_at', { ascending: false }).limit(3)).catch(() => []);
-  el.innerHTML = welcomeHtml() + '<div id="hm-asg"></div>' +
+  el.innerHTML = welcomeHtml() + '<div id="hm-prj"></div><div id="hm-asg"></div>' +
     (anns.length ? '<div class="card"><div class="card-head"><h3>' + ic('megaphone') + ' آخر الإعلانات</h3><a class="btn btn-xs btn-outline" href="#announcements">الكل</a></div><div class="card-body">' +
       anns.map(a => '<div class="mini mb" style="' + (a.pinned ? 'border-color:var(--gold);background:var(--gold-pale)' : '') + '"><h4>' + (a.pinned ? '📌 ' : '') + esc(a.title) + '</h4><div style="white-space:pre-wrap">' + esc(a.body) + '</div></div>').join('') + '</div></div>' : '') +
     '<p class="muted" style="text-align:center">درجات الاختبارات والحضور هيظهروا هنا قريب إن شاء الله.</p>';
+  Prj.homeCard(el.querySelector('#hm-prj')).catch(e => console.warn('journey', e));   // أيقونة رحلة كتاب التوحيد (اختيارية)
   const box = el.querySelector('#hm-asg');
   try { await Mod.myAsgHome(box); }
   catch (e) { console.warn(e); box.innerHTML = '<div class="card"><div class="card-body row between"><span class="muted">تعذّر تحميل الواجبات</span><a class="btn btn-outline btn-sm" href="#assignments">افتح الواجبات</a></div></div>'; }
 }
-boot(['student'], () => {
+boot(['student'], async () => {
+  /* طالب الرحلة الجديد (مالوش حساب في الأكاديمية) ← لوحة الرحلة على طول */
+  try { const j = await Prj.me(); if (j.academy === false) { location.replace('dashboard_journey.html'); return; } } catch (e) { console.warn('journey', e); }
   App.init({
     subtitle: 'لوحة الطالب', home: 'home',
-    linkMap: { assignments: 'assignments', messages: 'messages', announcements: 'announcements' },
+    linkMap: { journey: 'journey', assignments: 'assignments', messages: 'messages', announcements: 'announcements' },
     onUnread: async () => App.badge('messages', await unreadMessages()),
     nav: [
       { id: 'home', icon: 'home', label: 'الرئيسية' },
@@ -55,7 +60,8 @@ boot(['student'], () => {
       announcements: { title: 'الإعلانات', render: el => Mod.announcements(el, {}) },
       messages: { title: 'الرسائل', render: Mod.messages },
       notifications: { title: 'الإشعارات', render: Mod.notifications },
-      settings: { title: 'الإعدادات', render: el => Mod.settings(el) }
+      settings: { title: 'الإعدادات', render: el => Mod.settings(el) },
+      journey: { title: 'رحلة كتاب التوحيد', render: async () => { location.replace('dashboard_journey.html'); } }
     }
   });
   /* جوه واجب مفتوح: الضغط على «الواجبات» من القايمة يرجّع للقايمة */

@@ -515,42 +515,15 @@ Mod.assignments = async function (el, circles) {
     } catch (x) { toast(x.message, 'err'); }
   };
 };
-Mod.asgEditor = async function (a, kind, circles, done) {
-  let keys = {};
-  if (a) { const k = await q(db.from('assignment_keys').select('answers').eq('assignment_id', a.id)); keys = (k[0] && k[0].answers) || {}; }
-  const qs = a ? a.questions.map(x => Object.assign({}, x, { answer: keys[x.id] })) : [];
-  const isQuiz = kind === 'quiz';
-  const body = document.createElement('div');
-  const circ = a ? a.circle_id : (App.pageState.asg && App.pageState.asg.circle !== 'all' ? App.pageState.asg.circle : circles[0].id);
-  body.innerHTML = '<div class="form-grid">' +
-    fieldHtml({ k: 'circle_id', l: 'الحلقة', t: 'select', o: circleOpts(circles), v: circ, req: true }) +
-    '<div class="fld"><label>المادة</label><select id="f_subject_id"></select></div>' +
-    fieldHtml({ k: 'title', l: 'العنوان', v: a && a.title, req: true, full: true }) +
-    fieldHtml({ k: 'instructions', l: 'التعليمات / المطلوب', t: 'textarea', v: a && a.instructions, full: true }) +
-    fieldHtml({ k: 'open_at', l: 'يفتح من', t: 'datetime', v: toLocalInput(a ? a.open_at : new Date().toISOString()) }) +
-    fieldHtml({ k: 'due_at', l: 'آخر موعد', t: 'datetime', v: a && a.due_at ? toLocalInput(a.due_at) : '' }) +
-    (isQuiz ? fieldHtml({ k: 'time_limit_min', l: 'مدة الاختبار (دقائق)', t: 'number', v: a ? a.time_limit_min : 20, hint: 'فاضي = من غير وقت' }) :
-      fieldHtml({ k: 'total_points', l: 'الدرجة الكلية', t: 'number', v: a ? a.total_points : 10, hint: 'لو أضفت أسئلة تحت، الدرجة = مجموعها' })) +
-    fieldHtml({ k: 'attachment_url', l: 'رابط مرفق (اختياري)', t: 'url', v: a && a.attachment_url, ph: 'https://' }) +
-    fieldHtml({ k: 'file', l: 'ملف مرفق (اختياري — ٢٠ ميجا)', t: 'file', hint: a && a.attachment_name ? 'الحالي: ' + esc(a.attachment_name) : '' }) +
-    fieldHtml({ k: 'allow_late', l: 'يقبل التسليم بعد الميعاد (بيتعلّم متأخر)', t: 'check', v: a ? a.allow_late : false }) +
-    fieldHtml({ k: 'show_results', l: 'الطالب يشوف الإجابات الصح بعد التصحيح/الميعاد', t: 'check', v: a ? a.show_results : true }) +
-    '</div><div class="row between mt"><h3 style="font-size:.98rem;color:var(--forest)">الأسئلة ' + (isQuiz ? '' : '<small class="muted">(اختياري للواجب)</small>') + ' <span id="q-total" class="badge bg-green"></span></h3>' +
-    '<div class="row">' + Object.keys(Q_TYPES).map(t => '<button class="btn btn-xs btn-outline" data-addq="' + t + '">+ ' + Q_TYPES[t] + '</button>').join('') + '</div></div><div id="q-list" class="mt"></div><div class="form-err"></div>';
-  const qList = body.querySelector('#q-list'), err = body.querySelector('.form-err');
-  function fillSubjects() {
-    const c = circles.find(x => x.id === body.querySelector('#f_circle_id').value);
-    gradableSubjects(c).then(subs => {
-      const sel = body.querySelector('#f_subject_id'); const cur = sel.value || (a && a.subject_id) || '';
-      const own = circleOwner(c) || ME.role !== 'teacher';
-      sel.innerHTML = (own ? '<option value="">— عام —</option>' : '') + subs.map(s => '<option value="' + s.id + '">' + esc(s.name) + '</option>').join('');
-      if (subs.some(s => s.id === cur)) sel.value = cur;
-    });
-  }
+/* محرر الأسئلة (مشترك: واجبات الأكاديمية + اختبارات الرحلة) — root فيه #q-list و#q-total وزراير [data-addq]
+   locked = فيه طلاب بدأوا الحل: الاختيارات القديمة تتغيّر بس ماتتشالش (الإجابات متسجّلة برقم الاختيار) */
+Mod.qEditor = function (root, qs, o) {
+  const qList = root.querySelector('#q-list');
+  qs.forEach(x => { x._n = (x.options || []).length; });
   function qHtml(x, i) {
     let inner = '';
     if (x.type === 'mcq') {
-      inner = (x.options || []).map((o, j) => '<div class="q-opt"><input type="radio" name="qa' + i + '" data-ans="' + j + '"' + (Number(x.answer) === j && x.answer !== undefined && x.answer !== null ? ' checked' : '') + ' title="الإجابة الصح"><input type="text" class="inp" data-opt="' + j + '" value="' + esc(o) + '" placeholder="اختيار ' + ar(j + 1) + '"><button class="icon-btn" data-delopt="' + j + '">' + ic('x') + '</button></div>').join('') +
+      inner = (x.options || []).map((op, j) => '<div class="q-opt"><input type="radio" name="qa' + i + '" data-ans="' + j + '"' + (Number(x.answer) === j && x.answer !== undefined && x.answer !== null ? ' checked' : '') + ' title="الإجابة الصح"><input type="text" class="inp" data-opt="' + j + '" value="' + esc(op) + '" placeholder="اختيار ' + ar(j + 1) + '">' + (o.locked && j < (x._n || 0) ? '' : '<button class="icon-btn" data-delopt="' + j + '" aria-label="شيل الاختيار">' + ic('x') + '</button>') + '</div>').join('') +
         ((x.options || []).length < 8 ? '<button class="btn btn-xs btn-ghost" data-addopt>+ اختيار</button>' : '') + '<div class="hint">علّم الدايرة جنب الإجابة الصح</div>';
     } else if (x.type === 'tf') {
       inner = '<div class="row"><label class="chk"><input type="radio" name="qa' + i + '" data-tf="1"' + (x.answer === true ? ' checked' : '') + '> صح</label><label class="chk"><input type="radio" name="qa' + i + '" data-tf="0"' + (x.answer === false ? ' checked' : '') + '> خطأ</label></div>';
@@ -562,8 +535,8 @@ Mod.asgEditor = async function (a, kind, circles, done) {
       '<button class="icon-btn" data-up title="لفوق">↑</button><button class="icon-btn" data-delq>' + ic('trash') + '</button></div>' +
       '<textarea class="inp" data-text rows="2" placeholder="نص السؤال" style="width:100%;margin-bottom:6px">' + esc(x.text || '') + '</textarea>' + inner + '</div>';
   }
-  function draw() { qList.innerHTML = qs.length ? qs.map(qHtml).join('') : emptyHtml(isQuiz ? 'ضيف سؤال من الزراير فوق' : 'من غير أسئلة — الطالب هيكتب إجابته أو يرفع ملف', '❓'); total(); }
-  function total() { const t = qs.reduce((s, x) => s + (num(x.points) || 0), 0); body.querySelector('#q-total').textContent = qs.length ? 'المجموع: ' + ar(t) : ''; }
+  function draw() { qList.innerHTML = qs.length ? qs.map(qHtml).join('') : emptyHtml(o.empty || 'ضيف أول سؤال', '❓'); total(); }
+  function total() { const t = qs.reduce((s, x) => s + (num(x.points) || 0), 0); root.querySelector('#q-total').textContent = qs.length ? 'المجموع: ' + ar(t) : ''; }
   qList.addEventListener('input', e => {
     const c = e.target.closest('.q-card'); if (!c) return; const x = qs[+c.dataset.i];
     if (e.target.hasAttribute('data-text')) x.text = e.target.value;
@@ -583,12 +556,52 @@ Mod.asgEditor = async function (a, kind, circles, done) {
     else if (e.target.closest('[data-addopt]')) { x.options.push(''); draw(); }
     else if (e.target.closest('[data-delopt]')) { const j = +e.target.closest('[data-delopt]').dataset.delopt; if (x.options.length <= 2) return toast('لازم اختيارين على الأقل', 'err'); x.options.splice(j, 1); if (x.answer === j) x.answer = null; else if (x.answer > j) x.answer--; draw(); }
   });
-  body.querySelectorAll('[data-addq]').forEach(b => b.onclick = () => { const t = b.dataset.addq; qs.push({ id: 'q' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), type: t, text: '', points: t === 'essay' ? 5 : 1, options: t === 'mcq' ? ['', '', ''] : undefined, answer: t === 'tf' ? true : null }); draw(); const cs = qList.querySelectorAll('[data-text]'); if (cs.length) cs[cs.length - 1].focus(); });
+  root.querySelectorAll('[data-addq]').forEach(b => b.onclick = () => { const t = b.dataset.addq; qs.push({ id: 'q' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), type: t, text: '', points: t === 'essay' ? 5 : 1, options: t === 'mcq' ? ['', '', ''] : undefined, answer: t === 'tf' ? true : null }); draw(); const cs = qList.querySelectorAll('[data-text]'); if (cs.length) cs[cs.length - 1].focus(); });
   draw();
+  return { draw };
+};
+/* الأسئلة بالشكل اللي بيتبعت للسيرفر */
+Mod.qOut = qs => qs.map(x => ({ id: x.id, type: x.type, text: x.text, options: x.options, points: x.points, answer: x.answer }));
+Mod.asgEditor = async function (a, kind, circles, done) {
+  let keys = {};
+  if (a) { const k = await q(db.from('assignment_keys').select('answers').eq('assignment_id', a.id)); keys = (k[0] && k[0].answers) || {}; }
+  const qs = a ? a.questions.map(x => Object.assign({}, x, { answer: keys[x.id] })) : [];
+  const isQuiz = kind === 'quiz';
+  const nSub = a ? ((await db.from('submissions').select('id', { count: 'exact', head: true }).eq('assignment_id', a.id).neq('status', 'started')).count || 0) : 0, hasSub = nSub > 0;
+  const body = document.createElement('div');
+  const circ = a ? a.circle_id : (App.pageState.asg && App.pageState.asg.circle !== 'all' ? App.pageState.asg.circle : circles[0].id);
+  body.innerHTML = '<div class="form-grid">' +
+    fieldHtml({ k: 'circle_id', l: 'الحلقة', t: 'select', o: circleOpts(circles), v: circ, req: true }) +
+    '<div class="fld"><label>المادة</label><select id="f_subject_id"></select></div>' +
+    fieldHtml({ k: 'title', l: 'العنوان', v: a && a.title, req: true, full: true }) +
+    fieldHtml({ k: 'instructions', l: 'التعليمات / المطلوب', t: 'textarea', v: a && a.instructions, full: true }) +
+    fieldHtml({ k: 'open_at', l: 'يفتح من', t: 'datetime', v: toLocalInput(a ? a.open_at : new Date().toISOString()) }) +
+    fieldHtml({ k: 'due_at', l: 'آخر موعد', t: 'datetime', v: a && a.due_at ? toLocalInput(a.due_at) : '' }) +
+    (isQuiz ? fieldHtml({ k: 'time_limit_min', l: 'مدة الاختبار (دقائق)', t: 'number', v: a ? a.time_limit_min : 20, hint: 'فاضي = من غير وقت' }) :
+      fieldHtml({ k: 'total_points', l: 'الدرجة الكلية', t: 'number', v: a ? a.total_points : 10, hint: 'لو أضفت أسئلة تحت، الدرجة = مجموعها' })) +
+    fieldHtml({ k: 'attachment_url', l: 'رابط مرفق (اختياري)', t: 'url', v: a && a.attachment_url, ph: 'https://' }) +
+    fieldHtml({ k: 'file', l: 'ملف مرفق (اختياري — ٢٠ ميجا)', t: 'file', hint: a && a.attachment_name ? 'الحالي: ' + esc(a.attachment_name) : '' }) +
+    fieldHtml({ k: 'allow_late', l: 'يقبل التسليم بعد الميعاد (بيتعلّم متأخر)', t: 'check', v: a ? a.allow_late : false }) +
+    fieldHtml({ k: 'show_results', l: 'الطالب يشوف الإجابات الصح بعد التصحيح/الميعاد', t: 'check', v: a ? a.show_results : true }) +
+    '</div><div class="row between mt"><h3 style="font-size:.98rem;color:var(--forest)">الأسئلة ' + (isQuiz ? '' : '<small class="muted">(اختياري للواجب)</small>') + ' <span id="q-total" class="badge bg-green"></span></h3>' +
+    '<div class="row">' + Object.keys(Q_TYPES).map(t => '<button class="btn btn-xs btn-outline" data-addq="' + t + '">+ ' + Q_TYPES[t] + '</button>').join('') + '</div></div><div id="q-list" class="mt"></div><div class="form-err"></div>';
+  const err = body.querySelector('.form-err');
+  if (hasSub) body.insertAdjacentHTML('afterbegin', '<div class="rc-hint mb" style="padding:10px 12px;border-radius:10px;background:var(--gold-pale);color:#6b4a00;line-height:1.7">فيه ' + arCount(nSub, 'طالب واحد سلّم', 'طالبين سلّموا', 'طلاب سلّموا', 'طالب سلّموا') + '. عدّل الأسئلة والإجابات زي ما تحب' + (isQuiz ? '، وأول ما تحفظ هيتعاد التصحيح لوحده. السؤال الجديد هيتحسب عليهم صفر' : '') + '.</div>');
+  function fillSubjects() {
+    const c = circles.find(x => x.id === body.querySelector('#f_circle_id').value);
+    gradableSubjects(c).then(subs => {
+      const sel = body.querySelector('#f_subject_id'); const cur = sel.value || (a && a.subject_id) || '';
+      const own = circleOwner(c) || ME.role !== 'teacher';
+      sel.innerHTML = (own ? '<option value="">— عام —</option>' : '') + subs.map(s => '<option value="' + s.id + '">' + esc(s.name) + '</option>').join('');
+      if (subs.some(s => s.id === cur)) sel.value = cur;
+    });
+  }
+  Mod.qEditor(body, qs, { empty: isQuiz ? '' : 'من غير أسئلة — الطالب هيكتب إجابته أو يرفع ملف', locked: hasSub });
+  const saveLbl = hasSub && isQuiz ? 'حفظ وإعادة التصحيح' : a && a.status !== 'draft' ? 'حفظ' : 'حفظ كمسودة';
   const m = modal({
     title: (a ? 'تعديل ' : '') + (isQuiz ? 'اختبار إلكتروني' : 'واجب') + (a ? ': ' + a.title : ' جديد'), body, wide: true, sticky: true,
     actions: [{
-      label: 'حفظ كمسودة', cls: 'btn-primary', onClick: async (mm, btn) => {
+      label: saveLbl, cls: 'btn-primary', onClick: async (mm, btn) => {
         err.classList.remove('show');
         const g = k => readField(body, { k, t: { open_at: 'datetime', due_at: 'datetime', time_limit_min: 'number', total_points: 'number', allow_late: 'check', show_results: 'check', file: 'file' }[k] });
         try {
@@ -600,14 +613,14 @@ Mod.asgEditor = async function (a, kind, circles, done) {
             title: g('title'), instructions: g('instructions'), open_at: g('open_at'), due_at: g('due_at'),
             time_limit_min: isQuiz ? g('time_limit_min') : null, total_points: isQuiz ? null : g('total_points'),
             attachment_url: g('attachment_url'), allow_late: g('allow_late'), show_results: g('show_results'),
-            questions: qs.map(x => ({ id: x.id, type: x.type, text: x.text, options: x.options, points: x.points, answer: x.answer }))
+            questions: Mod.qOut(qs)
           };
           if (attPath) { data.attachment_path = attPath; data.attachment_name = attName; }
           btn.innerHTML = '⏳ جاري الحفظ…';
           await rpc('assignment_save', { p_id: a ? a.id : null, p_data: data });
           if (attPath && a && a.attachment_path) db.storage.from('attachments').remove([a.attachment_path]);
-          toast('اتحفظ ✓ — دوس «نشر» عشان يوصل للطلاب', 'ok'); done && done(); return true;
-        } catch (e) { err.textContent = e.message; err.classList.add('show'); btn.innerHTML = 'حفظ كمسودة'; return false; }
+          toast(hasSub && isQuiz ? 'اتحفظ واتعاد التصحيح ✓' : a && a.status !== 'draft' ? 'اتحفظ ✓' : 'اتحفظ ✓ — دوس «نشر» عشان يوصل للطلاب', 'ok'); done && done(); return true;
+        } catch (e) { err.textContent = e.message; err.classList.add('show'); btn.innerHTML = saveLbl; return false; }
       }
     }, { label: 'إلغاء', cls: 'btn-outline', close: true }]
   });
@@ -830,13 +843,13 @@ Mod.asgOpen = async function (el, id, edit) {
 };
 function asgTopHtml(a, t, noIns) {
   const url = /^https?:\/\//i.test(a.attachment_url || '') ? a.attachment_url : '';
-  return '<button class="btn btn-ghost btn-sm mb" id="as-back"><span aria-hidden="true">→</span> رجوع للواجبات</button><div class="card"><div class="card-body"><h2 style="font-size:1.15rem;color:var(--forest);overflow-wrap:anywhere">' + esc(a.title) + '</h2>' + asgMeta(a, t) +
+  return '<button class="btn btn-ghost btn-sm mb" id="as-back"><span aria-hidden="true">→</span> ' + (a._io ? 'رجوع' : 'رجوع للواجبات') + '</button><div class="card"><div class="card-body"><h2 style="font-size:1.15rem;color:var(--forest);overflow-wrap:anywhere">' + esc(a.title) + '</h2>' + asgMeta(a, t) +
     (!noIns && a.instructions ? '<div class="as-ins as-txt">' + esc(a.instructions) + '</div>' : '') +
     (!noIns && (a.attachment_path || url) ? '<div class="row mt">' + (a.attachment_path ? '<button class="btn btn-outline btn-sm" id="as-att">' + ic('file') + ' ' + esc(a.attachment_name || 'ملف المعلم') + '</button>' : '') +
       (url ? '<a class="btn btn-outline btn-sm" target="_blank" rel="noopener noreferrer" href="' + esc(url) + '">' + ic('link') + ' افتح الرابط المرفق</a>' : '') + '</div>' : '');
 }
 function asgTopBind(el, a) {
-  el.querySelector('#as-back').onclick = () => Mod.myAssignments(el);
+  el.querySelector('#as-back').onclick = () => a._io ? a._io.back() : Mod.myAssignments(el);
   const f = el.querySelector('#as-att'); if (f) f.onclick = () => openFile('attachments', a.attachment_path);
 }
 Mod._asgIntro = function (el, a, t, live) {
@@ -901,6 +914,7 @@ Mod._asgSolve = function (el, a, s, t, run) {
     done = true; clearInterval(Mod._quizTimer); if (!missed) AsgDraft.clear(a.id);
     _modals.slice().forEach(m => m.close());
     toast(msg, type);
+    if (a._io) { if (shown()) a._io.done(missed); return; }
     if (App.cur === 'assignments' && shown()) (missed ? Mod._asgResult(el, a, null, { tab: 'done', can: false, missed, label: 'الوقت خلص من غير تسليم', cls: 'bg-red' }, Mod._asLive()) : Mod.asgOpen(el, a.id)).catch(x => toast(x.message, 'err'));
     asgMine().catch(console.warn);
   }
@@ -922,6 +936,7 @@ Mod._asgSolve = function (el, a, s, t, run) {
         if (up.file !== file) { btn.textContent = '⏳ رفع الملف…'; const f = await shrinkImage(file); const p = ME.id + '/' + safeFileName(f.name); await uploadFile('submissions', p, f, 20); up = { file, path: p, name: f.name }; }
         path = up.path; name = up.name; btn.textContent = '⏳ جاري التسليم…';
       }
+      if (a._io) { const msg = await a._io.submit(out); return finish((auto ? 'الوقت خلص — ' : '') + msg, 'ok'); }
       const r = await rpc('submission_submit', { p_assignment: a.id, p_answers: out, p_text: txt || null, p_file_path: path, p_file_name: name });
       if (old && old.attachment_path && old.attachment_path !== path) db.storage.from('submissions').remove([old.attachment_path]);
       finish((auto ? 'الوقت خلص — ' : '') + (r.status === 'graded' ? 'اتسلّم ✓ درجتك ' + ar(r.score) + ' من ' + ar(r.total) : 'اتسلّم ✓ هيوصلك إشعار لما يتصحّح'), 'ok');
@@ -1870,7 +1885,7 @@ Mod.examScheduleCard = async function (box) {
 
 /* ═════════════════ إضافة الصفحات الجديدة للوحات (من غير تعديل ملفات اللوحات) ═════════════════ */
 Mod._inject = function (o) {
-  if (!o || !o.nav || !o.pages || !ME) return;
+  if (!o || !o.nav || !o.pages || !ME || o.plain) return;   // plain = لوحات رحلة كتاب التوحيد (مالهاش صفحات الأكاديمية)
   const after = (id, item) => { const i = o.nav.findIndex(n => n.id === id); if (i >= 0) o.nav.splice(i + 1, 0, item); else o.nav.push(item); };
   if (['admin', 'supervisor', 'teacher'].indexOf(ME.role) >= 0 && o.pages.attendance && !o.pages.recite) {
     after('attendance', { id: 'recite', icon: 'pen', label: 'تسميع المتون' });

@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#0f2318">
+<link rel="icon" type="image/png" href="logo.png">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="أكاديمية التوحيد">
+<meta property="og:title" content="رحلة كتاب التوحيد"><meta property="og:description" content="درس كل سبت بعد صلاة العشاء — التسجيل والدخول من هنا"><meta property="og:image" content="kitab-altawheed.jpg">
+<title>رحلة كتاب التوحيد — أكاديمية التوحيد العلمية</title>
+<link href="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=Tajawal:wght@300;400;500;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="journey.css">
+</head>
+<body>
+<main class="pj-pub">
+<header class="pj-hero">
+  <div class="pj-top"><a href="login.html" id="back"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M12 5l7 7-7 7"/></svg> رجوع</a><img src="logo.png" alt="شعار مسجد التوحيد"></div>
+  <img class="pj-cover" src="kitab-altawheed.jpg" alt="غلاف كتاب التوحيد" style="width:150px">
+  <h1>رحلة كتاب التوحيد</h1>
+  <p>درس كل سبت بعد صلاة العشاء في المسجد،<br>والفيديو بينزل هنا يوم الأحد</p>
+</header>
+<div id="v-home">
+  <section class="pj-box hot" id="b-go" hidden><p class="pj-sub" id="go-t"></p><a class="btn btn-gold" href="dashboard_journey.html">كمّل للرحلة</a></section>
+  <form class="pj-box hot" id="f-in" novalidate>
+    <div class="pj-row"><span class="ico"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 10L12 5 2 10l10 5 10-5z"/><path d="M6 12v5c3 2 9 2 12 0v-5"/></svg></span><div><h2>أنا طالب مسجل بالفعل في الأكاديمية</h2><p class="pj-sub">ادخل بنفس الكود وكلمة المرور بتوعك</p></div></div>
+    <div class="fld"><label for="u">كود الطالب</label><input type="text" id="u" placeholder="مثال: s1001" autocomplete="username" autocapitalize="off" autocorrect="off" spellcheck="false"></div>
+    <div class="fld"><label for="p">كلمة المرور</label><input type="password" id="p" placeholder="٦ أرقام" autocomplete="current-password" inputmode="numeric"></div>
+    <label class="chk"><input type="checkbox" id="sp"> أظهر كلمة المرور</label>
+    <div class="form-err" id="e-in" role="alert"></div>
+    <button class="btn btn-primary" type="submit" id="b-in">دخول الرحلة</button>
+    <p class="pj-sub" style="text-align:center">ولو اتقبلت في الرحلة قبل كده، ادخل من هنا بالبيانات اللي وصلتك</p>
+  </form>
+  <section class="pj-box">
+    <div class="pj-row"><span class="ico g"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.500 3.500a2.100 2.100 0 0 1 3 3L7 19l-4 1 1-4z"/></svg></span><div><h2>التسجيل الجديد في رحلة كتاب التوحيد</h2><p class="pj-sub" id="rg-t">لو مالكش حساب على الموقع</p></div></div>
+    <button class="btn btn-gold" id="b-reg" disabled>سجّل طلبك</button>
+  </section>
+  <p class="pj-sub" style="text-align:center;margin-top:16px">تسجيل الطالبات هيتفتح بعدين إن شاء الله</p>
+</div>
+<div id="v-reg" hidden>
+  <form class="pj-box" id="f-reg" novalidate>
+    <h2>التسجيل الجديد</h2>
+    <div class="fld"><label for="r-n">الاسم ثلاثي <span class="req">*</span></label><input type="text" id="r-n" maxlength="100" autocomplete="name"></div>
+    <div class="fld"><label for="r-p">رقم الهاتف (عليه واتساب) <span class="req">*</span></label><input type="tel" id="r-p" dir="ltr" inputmode="tel" placeholder="01xxxxxxxxx" autocomplete="tel"><div class="hint">بيانات الدخول هتوصلك على الرقم ده</div></div>
+    <div class="fld"><label for="r-a">السن <span class="req">*</span></label><input type="text" id="r-a" inputmode="numeric" maxlength="3"></div>
+    <div class="fld"><label for="r-g">رقم ولي الأمر (اختياري)</label><input type="tel" id="r-g" dir="ltr" inputmode="tel" placeholder="01xxxxxxxxx"></div>
+    <div class="pj-hp" aria-hidden="true"><label>لا تكتب هنا<input type="text" id="r-w" tabindex="-1" autocomplete="off"></label></div>
+    <div class="pj-warn" id="r-full" style="margin:0" hidden>الأماكن اكتملت دلوقتي. طلبك هيدخل قايمة الانتظار.</div>
+    <div class="form-err" id="e-reg" role="alert"></div>
+    <button class="btn btn-gold" type="submit" id="b-send">ابعت الطلب</button>
+    <button class="btn btn-ghost" type="button" id="b-cancel">رجوع</button>
+  </form>
+  <div class="pj-info" style="margin:14px 14px 0">عندك حساب في الأكاديمية؟ ماتسجلش تاني، ادخل بحسابك من الصفحة اللي قبل دي.</div>
+</div>
+<div id="v-done" class="pj-done" hidden><i><svg width="42" height="42" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.200" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg></i><h2 style="color:var(--forest);font-size:1.5rem">طلبك وصل</h2><span class="badge bg-gold" id="d-b" style="font-size:.9rem;padding:4px 14px"></span><p class="pj-sub" style="font-size:1rem">لما يتم قبولك، الكود وكلمة المرور هيوصلولك على الواتساب.</p><button class="btn btn-outline" id="b-home">رجوع لصفحة الرحلة</button></div>
+</main>
+<div id="toasts"></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.3/dist/umd/supabase.js"></script>
+<script src="config.js"></script>
+<script src="core.js"></script>
+<script>
+'use strict';
+/* رحلة كتاب التوحيد: دخول الطالب بحسابه الحالي • التسجيل الجديد (طلب بس — الحساب بيتعمل بعد القبول) */
+const $ = id => document.getElementById(id);
+const view = v => { ['home', 'reg', 'done'].forEach(k => $('v-' + k).hidden = k !== v); window.scrollTo(0, 0); };
+const fail = (id, m) => { $(id).textContent = m || ''; $(id).classList.toggle('show', !!m); };
+let info = {};
+(async function () {
+  if (!db) return;
+  try {
+    info = await rpc('prj_public') || {};
+    $('b-reg').disabled = !info.register_open;
+    if (!info.register_open) $('rg-t').textContent = 'التسجيل الجديد مقفول دلوقتي';
+    $('r-full').hidden = !info.full;
+  } catch (e) { console.warn(e); $('rg-t').textContent = 'تعذّر التحميل — حدّث الصفحة وجرّب تاني'; }
+  try {
+    const s = await db.auth.getSession(); const u = s.data.session && s.data.session.user; if (!u) return;
+    const r = await db.from('users').select('full_name,role,is_active').eq('auth_id', u.id).limit(1); const me = r.data && r.data[0];
+    if (me && me.is_active && me.role === 'student') { $('go-t').textContent = 'انت داخل بحساب: ' + me.full_name; $('b-go').hidden = false; $('f-in').classList.remove('hot'); $('back').href = 'dashboard_student.html'; }
+  } catch (e) { console.warn(e); }
+})();
+$('sp').onchange = e => $('p').type = e.target.checked ? 'text' : 'password';
+$('f-in').onsubmit = async e => {
+  e.preventDefault(); const b = $('b-in'); if (b.disabled) return; fail('e-in'); b.disabled = true; b.textContent = 'جاري الدخول…';
+  try { await signInAs($('u').value, $('p').value, ['student']); location.href = 'dashboard_journey.html'; }
+  catch (er) { fail('e-in', er.message); b.disabled = false; b.textContent = 'دخول الرحلة'; }
+};
+$('b-reg').onclick = () => { fail('e-reg'); view('reg'); };
+$('b-cancel').onclick = $('b-home').onclick = () => view('home');
+$('f-reg').onsubmit = async e => {
+  e.preventDefault(); const b = $('b-send'); if (b.disabled) return; fail('e-reg');
+  const name = $('r-n').value.trim(), phone = $('r-p').value.trim(), age = $('r-a').value.trim();
+  if (name.split(/\s+/).length < 3) return fail('e-reg', 'اكتب اسمك ثلاثي');
+  if (!phone) return fail('e-reg', 'اكتب رقم الهاتف');
+  if (!age) return fail('e-reg', 'اكتب السن');
+  b.disabled = true; b.textContent = 'جاري الإرسال…';
+  try {
+    const r = await rpc('prj_register', { p: { name, phone, age, parent_phone: $('r-g').value.trim(), website: $('r-w').value } });
+    $('d-b').textContent = r.full ? 'في قايمة الانتظار' : 'في انتظار المراجعة'; $('f-reg').reset(); view('done');
+  } catch (er) { fail('e-reg', er.message); }
+  b.disabled = false; b.textContent = 'ابعت الطلب';
+};
+</script>
+</body>
+</html>

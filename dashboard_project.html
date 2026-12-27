@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#0f2318">
+<link rel="icon" type="image/png" href="logo.png">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="أكاديمية التوحيد">
+<title>فريق رحلة كتاب التوحيد — أكاديمية التوحيد العلمية</title>
+<link href="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=Tajawal:wght@300;400;500;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="journey.css">
+</head>
+<body>
+<div class="loading" style="margin-top:30vh"><div class="spin"></div>جاري التحميل…</div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.3/dist/umd/supabase.js"></script>
+<script src="config.js"></script>
+<script src="core.js"></script>
+<script src="modules.js"></script>
+<script src="journey.js"></script>
+<script src="pwa.js"></script>
+<script>
+'use strict';
+/* لوحة فريق رحلة كتاب التوحيد — القايمة حسب الوظيفة (والصلاحيات متطبقة على السيرفر) */
+boot(['project', 'admin'], async () => {
+  let j; try { j = await Prj.me(); } catch (e) { document.body.innerHTML = '<div class="setup-box"><h2>تعذّر التحميل</h2><p class="mt">' + esc(e.message) + '</p><button class="btn btn-primary mt" onclick="location.reload()">إعادة المحاولة</button></div>'; return; }
+  if (!j.mgr && !j.job) { document.body.innerHTML = '<div class="setup-box"><h2>الحساب ده مالوش وظيفة في الرحلة</h2><p class="mt">كلّم مدير المشروع.</p><button class="btn btn-outline mt" onclick="secureLogout()">خروج</button></div>'; return; }
+  const mgr = j.mgr;
+  const HOME = mgr ? ['الرئيسية', Prj.mgrHome] : { follow: ['الرئيسية', Prj.followHome], exams: ['الاختبارات', Prj.exams], scribe: ['تفريغ الدروس', Prj.transcripts] }[j.job];
+  const nav = mgr ? [
+    { id: 'home', icon: 'home', label: 'الرئيسية' }, { id: 'requests', icon: 'clipboard', label: 'الطلبات والتسكين' }, { id: 'students', icon: 'users', label: 'طلاب الرحلة' },
+    { group: 'الدروس' }, { id: 'lessons', icon: 'book', label: 'الدروس والفيديو' }, { id: 'attendance', icon: 'checksq', label: 'الحضور' }, { id: 'followup', icon: 'chart', label: 'متابعة الطلاب' }, { id: 'exams', icon: 'quiz', label: 'الاختبارات' }, { id: 'transcripts', icon: 'file', label: 'التفريغ' },
+    { group: 'الإدارة' }, { id: 'staff', icon: 'user', label: 'الموظفين' }, { id: 'log', icon: 'clock', label: 'سجل العمليات' }
+  ] : j.job === 'follow' ? [{ id: 'home', icon: 'home', label: 'الرئيسية' }, { id: 'attendance', icon: 'checksq', label: 'الحضور' }, { id: 'followup', icon: 'users', label: 'طلابي' }, { id: 'lessons', icon: 'book', label: 'الدروس' }]
+    : [{ id: 'home', icon: j.job === 'exams' ? 'quiz' : 'file', label: HOME[0] }, { id: 'lessons', icon: 'book', label: 'الدروس' }];
+  const page = (title, render) => ({ title, render });
+  App.init({
+    plain: true, subtitle: mgr ? 'مدير المشروع' : PRJ_JOB[j.job], home: 'home', linkMap: { requests: 'requests', journey: 'home', messages: 'messages' },
+    onUnread: async () => App.badge('messages', await unreadMessages()),
+    nav: nav.concat([{ group: 'التواصل' }, { id: 'messages', icon: 'mail', label: 'الرسائل' }, { id: 'notifications', icon: 'bell', label: 'الإشعارات' }, { id: 'settings', icon: 'settings', label: 'الإعدادات' }], ME.role === 'admin' ? [{ group: 'الأكاديمية' }, { id: 'academy', icon: 'grad', label: 'لوحة الأكاديمية' }] : []),
+    pages: Object.assign({
+      home: page(HOME[0], HOME[1]), lessons: page('الدروس', Prj.lessonsAdmin), messages: page('الرسائل', Mod.messages), notifications: page('الإشعارات', Mod.notifications),
+      settings: page('الإعدادات', mgr ? Prj.settings : el => Prj.account(el))
+    }, mgr || j.job === 'follow' ? { attendance: page('الحضور', Prj.attendance), followup: page(mgr ? 'متابعة الطلاب' : 'طلابي', Prj.followUp) } : {},
+    mgr ? {
+      requests: page('الطلبات والتسكين', Prj.requests), students: page('طلاب الرحلة', Prj.students), exams: page('الاختبارات', Prj.exams), transcripts: page('تفريغ الدروس', Prj.transcripts),
+      staff: page('الموظفين', Prj.staff), log: page('سجل العمليات', Prj.log)
+    } : {}, ME.role === 'admin' ? { academy: page('الأكاديمية', async () => { location.replace('dashboard_admin.html'); }) } : {})
+  });
+});
+</script>
+</body>
+</html>

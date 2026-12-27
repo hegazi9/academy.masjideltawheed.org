@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#0f2318">
+<link rel="icon" type="image/png" href="logo.png">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="أكاديمية التوحيد">
+<title>رحلة كتاب التوحيد — أكاديمية التوحيد العلمية</title>
+<link href="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=Tajawal:wght@300;400;500;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="journey.css">
+</head>
+<body>
+<div class="loading" style="margin-top:30vh"><div class="spin"></div>جاري التحميل…</div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.3/dist/umd/supabase.js"></script>
+<script src="config.js"></script>
+<script src="core.js"></script>
+<script src="modules.js"></script>
+<script src="journey.js"></script>
+<script src="pwa.js"></script>
+<script>
+'use strict';
+/* لوحة الطالب في رحلة كتاب التوحيد — للأعضاء المقبولين بس (السيرفر مابيرجّعش الدروس لغيرهم) */
+boot(['student'], async () => {
+  let j; try { j = await Prj.me(); } catch (e) { document.body.innerHTML = '<div class="setup-box"><h2>تعذّر التحميل</h2><p class="mt">' + esc(e.message) + '</p><button class="btn btn-primary mt" onclick="location.reload()">إعادة المحاولة</button></div>'; return; }
+  if (j.member !== 'active') return Prj.gate(j);
+  App.init({
+    plain: true, subtitle: PRJ_NAME, home: 'home', linkMap: { journey: 'home', messages: 'messages' },
+    onUnread: async () => App.badge('messages', await unreadMessages()),
+    nav: [
+      { id: 'home', icon: 'home', label: 'الرحلة' },
+      { id: 'exams', icon: 'quiz', label: 'الاختبارات' },
+      { id: 'transcripts', icon: 'file', label: 'تفريغ الدروس' },
+      { id: 'messages', icon: 'mail', label: 'الرسائل' },
+      { id: 'notifications', icon: 'bell', label: 'الإشعارات' },
+      { id: 'settings', icon: 'settings', label: 'الإعدادات' }
+    ].concat(j.academy ? [{ group: 'الأكاديمية' }, { id: 'academy', icon: 'grad', label: 'لوحتي في الأكاديمية' }] : []),
+    pages: {
+      home: { title: PRJ_NAME, render: Prj.studentHome },
+      exams: { title: 'الاختبارات', render: Prj.myExams },
+      transcripts: { title: 'تفريغ الدروس', render: Prj.gallery },
+      messages: { title: 'الرسائل', render: Mod.messages },
+      notifications: { title: 'الإشعارات', render: Mod.notifications },
+      settings: { title: 'الإعدادات', render: el => Mod.settings(el) },
+      academy: { title: 'الأكاديمية', render: async () => { location.replace('dashboard_student.html'); } }
+    }
+  });
+});
+</script>
+</body>
+</html>

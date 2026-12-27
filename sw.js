@@ -1,7 +1,7 @@
 /* أكاديمية التوحيد العلمية — sw.js: عامل الخدمة (إشعارات الموبايل + فتح الصفحات من غير نت)
    • الملفات بتتجاب من النت الأول دايماً (أحدث نسخة) — المحفوظ للطوارئ بس */
-const VERSION = 'aca-2026-12-19';
-const CORE = ['app.html', 'app.css', 'core.js', 'modules.js', 'pwa.js', 'config.js', 'logo.png', 'icon-192.png', 'badge-96.png', 'manifest.json'];
+const VERSION = 'aca-2026-12-27c';
+const CORE = ['app.html', 'app.css', 'core.js', 'modules.js', 'pwa.js', 'config.js', 'logo.png', 'icon-192.png', 'badge-96.png', 'manifest.json', 'journey.js', 'journey.css', 'kitab-altawheed.jpg'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(VERSION).then(c => c.addAll(CORE)).catch(() => null).then(() => self.skipWaiting()));

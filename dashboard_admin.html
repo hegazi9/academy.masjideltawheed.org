@@ -13,6 +13,7 @@
 <title>لوحة المدير — أكاديمية التوحيد العلمية</title>
 <link href="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=Tajawal:wght@300;400;500;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="journey.css">
 </head>
 <body>
 <div class="loading" style="margin-top:30vh"><div class="spin"></div>جاري التحميل…</div>
@@ -20,6 +21,7 @@
 <script src="config.js"></script>
 <script src="core.js"></script>
 <script src="modules.js"></script>
+<script src="journey.js"></script>
 <script src="pwa.js"></script>
 <script>
 'use strict';
@@ -27,7 +29,7 @@
 const Adm = {
   circles: y => y ? q(db.from('circles').select('*').eq('year_id', y).order('name')) : Promise.resolve([]),
   staff: () => selectAll(() => db.from('users').select('*').in('role', ['admin', 'supervisor', 'teacher', 'employee']).order('full_name').order('id')),
-  students: () => selectAll(() => db.from('students').select('*,users(full_name,phone,is_active,username)').order('code').order('id')),
+  students: () => selectAll(() => db.from('students').select('*,users(full_name,phone,is_active,username)').not('level_id', 'is', null).order('code').order('id')),
   enroll: y => y ? selectAll(() => db.from('enrollments').select('*').eq('year_id', y).order('id')) : Promise.resolve([]),
   links: () => selectAll(() => db.from('parent_students').select('*').order('student_id')),
   parents: () => selectAll(() => db.from('users').select('id,full_name,phone,username,is_active,created_at').eq('role', 'parent').order('full_name').order('id'))
@@ -787,6 +789,8 @@ boot(['admin'], () => {
       { id: 'results', icon: 'chart', label: 'نتائج الاختبارات' },
       { id: 'assignments', icon: 'quiz', label: 'الواجبات والاختبارات الإلكترونية' },
       { id: 'promotion', icon: 'star', label: 'الانتقال السنوي' },
+      { group: 'المشاريع' },
+      { id: 'journey', icon: 'book', label: 'رحلة كتاب التوحيد' },
       { group: 'التواصل' },
       { id: 'announcements', icon: 'megaphone', label: 'الإعلانات' },
       { id: 'messages', icon: 'mail', label: 'الرسائل' },
@@ -813,6 +817,7 @@ boot(['admin'], () => {
       announcements: { title: 'الإعلانات', render: async el => { await Mod.announcements(el, { canPost: true, circles: await allCircles() }); } },
       messages: { title: 'الرسائل', render: Mod.messages },
       notifications: { title: 'الإشعارات', render: Mod.notifications },
+      journey: { title: 'رحلة كتاب التوحيد', render: Prj.adminPage },
       settings: { title: 'الإعدادات', render: pgSettings }
     }
   });
